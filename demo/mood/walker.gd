@@ -1,13 +1,21 @@
 extends Node2D
-## A survivor walking a loop of waypoints (feet positions) with short pauses.
-## Sprite sheet: rows = looks, columns = down, up, side0, side1 (16x24 each).
+## A survivor in the mood demo. Two modes:
+## - route: walk a loop of waypoints (feet positions) with pauses
+## - steps: play a list of steps once ({"go": Vector2}, {"wait": s, "col": c, "flip": b},
+##   {"work": s}, {"fade": s}, {"cue": name})
+## Sprite sheet: rows = looks; columns = down, up, side0, side1, work0, work1 (16x24 each).
+
+signal cue(name: String)
+signal hammer
 
 const CELL := Vector2i(16, 24)
 const STEP_TIME := 0.16
+const WORK_TIME := 0.22
 
 var row: int = 0
 var path: Array[Vector2] = []
 var pauses: Array[float] = []
+var steps: Array[Dictionary] = []
 var speed: float = 26.0
 
 var _sprite: Sprite2D
@@ -16,6 +24,9 @@ var _wait: float = 0.0
 var _anim: float = 0.0
 var _col: int = 0
 var _flip: bool = false
+var _step: int = -1
+var _step_left: float = 0.0
+var _last_work_col: int = 4
 
 
 func setup(sheet: Texture2D, look_row: int, points: Array[Vector2], waits: Array[float], start_wait: float) -> void:
@@ -24,6 +35,18 @@ func setup(sheet: Texture2D, look_row: int, points: Array[Vector2], waits: Array
 	pauses = waits
 	position = path[0]
 	_wait = start_wait
+	_make_sprite(sheet)
+
+
+func setup_steps(sheet: Texture2D, look_row: int, start: Vector2, list: Array[Dictionary]) -> void:
+	row = look_row
+	steps = list
+	position = start
+	_make_sprite(sheet)
+	_next_step()
+
+
+func _make_sprite(sheet: Texture2D) -> void:
 	_sprite = Sprite2D.new()
 	_sprite.texture = sheet
 	_sprite.centered = false
@@ -40,34 +63,93 @@ func setup(sheet: Texture2D, look_row: int, points: Array[Vector2], waits: Array
 
 func _draw() -> void:
 	# soft feet shadow, drawn before the sprite (children draw after the parent)
-	for i in 3:
-		var w := 7.0 - float(i) * 1.5
-		draw_rect(Rect2(-w, -1.0 + float(i) * 0.0, w * 2.0, 3.0 - float(i)), Color(0, 0, 0, 0.18))
+	draw_rect(Rect2(-6, -1, 12, 3), Color(0, 0, 0, 0.2))
+	draw_rect(Rect2(-4, -1, 8, 2), Color(0, 0, 0, 0.15))
 
 
 func _process(delta: float) -> void:
-	if path.size() < 2:
-		return
+	_anim += delta
+	if not steps.is_empty():
+		_run_steps(delta)
+	elif path.size() >= 2:
+		_run_route(delta)
+
+
+func _run_route(delta: float) -> void:
 	if _wait > 0.0:
 		_wait -= delta
-		_set_frame(2 if _col >= 2 else _col, _flip, 0)
+		_set_frame(2 if _col >= 2 else _col, _flip)
 		return
 	var goal: Vector2 = path[_target]
+	if _walk_to(goal, delta):
+		_wait = pauses[_target] if _target < pauses.size() else 0.0
+		_target = (_target + 1) % path.size()
+
+
+## Move toward goal, animating. Returns true on arrival.
+func _walk_to(goal: Vector2, delta: float) -> bool:
 	var to := goal - position
 	var dist := to.length()
 	var move := speed * delta
 	if dist <= move:
 		position = goal
-		_wait = pauses[_target] if _target < pauses.size() else 0.0
-		_target = (_target + 1) % path.size()
-	else:
-		position += to / dist * move
-	_anim += delta
+		return true
+	position += to / dist * move
 	var phase := int(_anim / STEP_TIME) % 2
 	if absf(to.x) > absf(to.y):
 		_set_frame(2 + phase, to.x < 0.0, 0)
 	else:
 		_set_frame(0 if to.y > 0.0 else 1, false, -phase)
+	return false
+
+
+func _run_steps(delta: float) -> void:
+	if _step >= steps.size():
+		return
+	var s: Dictionary = steps[_step]
+	if s.has("go"):
+		if _walk_to(s["go"], delta):
+			_set_frame(2 if _col >= 2 and _col <= 3 else _col, _flip)
+			_next_step()
+	elif s.has("wait"):
+		_step_left -= delta
+		if _step_left <= 0.0:
+			_next_step()
+	elif s.has("work"):
+		_step_left -= delta
+		var c := 4 + int(_anim / WORK_TIME) % 2
+		if c == 5 and _last_work_col == 4:
+			hammer.emit()
+		_last_work_col = c
+		_set_frame(c, false)
+		if _step_left <= 0.0:
+			_set_frame(1, false)
+			_next_step()
+	elif s.has("fade"):
+		_step_left -= delta
+		modulate.a = clampf(_step_left / float(s["fade"]), 0.0, 1.0)
+		if _step_left <= 0.0:
+			visible = false
+			_next_step()
+
+
+func _next_step() -> void:
+	_step += 1
+	while _step < steps.size():
+		var s: Dictionary = steps[_step]
+		if s.has("cue"):
+			cue.emit(String(s["cue"]))
+			_step += 1
+			continue
+		if s.has("wait"):
+			_step_left = float(s["wait"])
+			if s.has("col"):
+				_set_frame(int(s["col"]), bool(s.get("flip", false)))
+		elif s.has("work"):
+			_step_left = float(s["work"])
+		elif s.has("fade"):
+			_step_left = float(s["fade"])
+		return
 
 
 func _set_frame(col: int, flip: bool, bob: int = 0) -> void:

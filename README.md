@@ -106,3 +106,9 @@ godot --headless --path . res://tests/test_runner.tscn
   - 녹화: `godot --path . --write-movie out/f.png --fixed-fps 30 --quit-after 540 res://demo/mood/mood_demo.tscn`
   - 재료 다시 뽑기: `python3 tools/mockup/scene_a_export.py demo/mood/art`
   - 글꼴: Galmuri7 (SIL OFL, `demo/mood/art/Galmuri-OFL.md`)
+- [x] 3.1.1 분위기 데모 2판 (`demo/mood/mood_city.tscn`, 2026-11-22)
+  - 옥상을 화면 가운데로 줄이고 주변 도시(아래 거리, 낮은 옆 건물, 우리 건물 외벽)를 넣음. 카메라가 천천히 흔들리며 층마다 다르게 움직여 높이감을 줌
+  - 주인공(제작자)이 작업대에서 쇠파이프를 만들어 하린에게 건네고, 하린은 계단으로 원정을 떠남. 오른쪽 위에 주인공 할 일 대기열
+  - 밤에는 거리에 감염체가 돌아다니고 불타는 차가 거리를 비춤
+  - 재료: `python3 tools/mockup/scene_b_export.py demo/mood/art_b`
+- 게임 기준 (2026-11-22): 주인공 한 명이 제작을 모두 하고, 동료는 원정·경비·생활 용품만 맡는다. 규칙은 Obsidian `04-수치설계/04-15 주인공과 동료`, 시뮬레이션은 `tools/balance-sim/hero.py`

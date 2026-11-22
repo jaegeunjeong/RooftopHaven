@@ -93,7 +93,7 @@ LOC = {
 TEAM_LOOT = {1: 1.0, 2: 1.8, 3: 2.5}
 BASE_T = dict(loot_add={}, regen=0.0, rain=4, rain_wet=10, filter=20, raider_first=(6, 8),
               garden=(3, 3), start_extra={}, raider_tbl=None, decay=None, can=(25, 30), inf_base=0.0, late_start=16, down_mid=False, rare_add={},
-              teams='antenna', recipe_cost={}, day_tbl=None, guard_cap=99, rare_set={}, recipe_needs={})
+              teams='antenna', recipe_cost={}, day_tbl=None, guard_cap=99, rare_set={}, recipe_needs={}, hero=None)
 TEAM_INJ = {1: 1.0, 2: 0.8, 3: 0.6}
 
 # ---------------------------------------------------------------- recipes
@@ -295,7 +295,15 @@ class World:
         self.fac = collections.Counter({'작업대': 1, '빗물 집수기': 1})
         self.dfn = []  # defense facilities: dict(name, dur)
         self.bp = set(); self.filter_dur = 0
-        self.ppl = [S('정비공'), S('달리기 선수'), S('간호사')]
+        H = self.T['hero']
+        if H:
+            # stage-3 rule: one crafter (the hero) never leaves the roof and does all crafting
+            self.hero = S('주인공'); self.hero.is_hero = True
+            self.ppl = [self.hero] + [S(j, 90 if j == '일반인' else 80) for j in H['start']]
+            self.hero_revives = 0
+        else:
+            self.hero = None
+            self.ppl = [S('정비공'), S('달리기 선수'), S('간호사')]
         self.morale = 60; self.morale0_h = 0
         self.trace = 0; self.weather = make_weather(self.rng)
         self.visits = collections.defaultdict(int); self.lastv = {}; self.stock = {}
@@ -395,7 +403,13 @@ class World:
         return self.inv[name]
 
     def craft_hours(self, hours, worker):
+        H = self.T['hero']
         speed = 1.0 / (0.75 if worker.job == '정비공' else 1.0)
+        if H:
+            speed = H.get('speed', 1.0) * (1 + H.get('speed_per_day', 0.0) * (self.day - 1))
+        helper = bool(H) and any(p for p in self.home() if p is not worker and p.hp > 29 and p.st > 30 and p.down_h is None)
+        help_mult = H.get('help', 1.0) if H else 1.0
+        delegate_repair = bool(H) and H.get('delegate') and any(p.job == H['delegate'] for p in self.home())
         if self.morale >= 80: speed *= 1.1
         elif self.morale < 30: speed *= 0.75
         if worker.inj == 'light': speed *= .9
@@ -408,7 +422,8 @@ class World:
                 cost = {k: math.ceil(v / 2) for k, v in R[dd['name']]['cost'].items()}
                 if all(self.inv[k] >= v for k, v in cost.items()):
                     for k, v in cost.items(): self.inv[k] -= v
-                    dd['dur'] = R[dd['name']]['dur']; budget -= 1; self.log['repair'] += 1
+                    dd['dur'] = R[dd['name']]['dur']; self.log['repair'] += 1
+                    if not delegate_repair: budget -= 1
         first = True
         while budget > 1e-9:
             if self.wip is None:
@@ -452,7 +467,9 @@ class World:
                     if R.get(k, {}).get('kind') == 'fac' and self.inv[k] < v: self.fac[k] -= v
                     else: self.inv[k] -= v
                 self.wip = [pick, r['hrs']]
-            use = min(budget, self.wip[1]); self.wip[1] -= use; budget -= use
+            rate = help_mult if (helper and R[self.wip[0]]['kind'] in ('fac', 'def')) else 1.0
+            use = min(budget, self.wip[1] / rate); self.wip[1] -= use * rate; budget -= use
+            self.log['craft_h'] += use
             if self.wip[1] <= 1e-9:
                 self.finish_build(self.wip[0]); self.wip = None
 
@@ -642,7 +659,7 @@ class World:
         if active >= teams_max: return
         desperate = self.food_days() < 1 or self.water_units() < len(self.alive())
         lim = 15 if desperate else 40
-        avail = [p for p in self.home() if p.inj not in ('serious', 'infect') and p.hp >= (30 if desperate else 50)
+        avail = [p for p in self.home() if p is not self.hero and p.inj not in ('serious', 'infect') and p.hp >= (30 if desperate else 50)
                  and p.sick <= 0 and p.st >= (30 if desperate else 45) and p.food >= lim and p.water >= lim]
         if w == 'cold': avail = [p for p in avail][:self.inv['방한 외투']]
         if w == 'acid' and self.inv['방수 판초'] + self.inv['방호복'] < 1: return
@@ -1004,6 +1021,15 @@ class World:
             if not p.alive or p.where in ('missing',): continue
             if p.down_h is not None:
                 p.down_h += 1
+                if p is self.hero:
+                    nurse = next((x for x in self.home() if x.job == '간호사'), None)
+                    kit = '수액 팩' if self.inv['수액 팩'] else ('붕대' if self.inv['붕대'] >= 2 else None)
+                    if nurse and kit and self.hero_revives < self.T['hero'].get('revive_cap', 2):
+                        self.inv[kit] -= 1 if kit == '수액 팩' else 2
+                        self.hero_revives += 1; p.down_h = None; p.hp = 30; self.log['hero_revive'] += 1
+                    elif p.down_h >= self.T['hero'].get('golden', 6):
+                        p.alive = False; self.deaths += 1; self.log['death:주인공 ' + (p.cause or '?')] += 1
+                    continue
                 nurse = next((x for x in self.home() if x.job == '간호사' and x is not p and not self.revives.get(x.id)), None)
                 if nurse and p.where == 'home':
                     self.revives[nurse.id] = True; p.down_h = None
@@ -1015,7 +1041,8 @@ class World:
                 act = 'exp'
             elif night:
                 act = 'sleep'
-            elif 9 <= h < 17 and p.hp > 29 and p.st > 30 and p is self.cur_builder:
+            elif (self.T['hero']['hours'][0] if self.T['hero'] else 9) <= h < (self.T['hero']['hours'][1] if self.T['hero'] else 17) \
+                    and p.hp > 29 and p.st > 30 and p is self.cur_builder:
                 act = 'work'
             else:
                 act = 'rest'
@@ -1094,6 +1121,9 @@ class World:
         return idx < self.fac['침상'] + self.fac['의무실 침상']
 
     def builder(self):
+        if self.hero:
+            p = self.hero
+            return p if (p.alive and p.hp > 29 and p.st > 30 and p.down_h is None) else None
         cands = [p for p in self.home() if p.hp > 29 and p.st > 30 and p.down_h is None]
         if not cands: return None
         cands.sort(key=lambda p: (p.job != '정비공', p.inj is not None))
@@ -1115,6 +1145,8 @@ class World:
             self.tick()
             if not self.alive() and not self.missing:
                 self.result = '전멸'; break
+            if self.hero and not self.hero.alive:
+                self.result = '주인공 사망'; break
             if self.morale0_h >= 24:
                 self.result = '거점 붕괴'; break
         if self.result is None:
