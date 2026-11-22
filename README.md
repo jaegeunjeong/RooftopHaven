@@ -34,6 +34,8 @@ src/
   night/raids.gd           밤 습격: 흔적에 따른 확률, 경비, 방어력 비교, 결과
   main/main.tscn, main.gd  시작 장면 (회색 박스 프로토타입 화면)
 tests/                     헤드리스 검사 (tests/test_runner.tscn)
+demo/mood/                 3단계 분위기 데모 (게임과 별개, 아래 참고)
+tools/mockup/              시안 그림을 데모 재료로 뽑는 스크립트
 assets/                    sprites, tiles, ui, fonts, audio (sfx, music)
 data/                      게임 숫자 전부 (재료, 시설, 레시피, 장소, 사건, 생존 수치, 밤, 점수)
 localization/              번역 CSV (keys, en, ko)
@@ -93,3 +95,14 @@ godot --headless --path . res://tests/test_runner.tscn
 - [ ] 8. 테스트 빌드 → 보류, 3단계 중 체험 빌드로 진행
 
 2단계는 2026-11-20에 마무리했다. 다음은 3단계 수직 슬라이스(옥상 한 화면을 최종 그래픽으로).
+
+## 진행 상황 (3단계 수직 슬라이스)
+
+일정표는 Obsidian `02-개발단계/02-01 3단계 세부 일정`에 있다.
+
+- [x] 3.1.1 엔진 분위기 데모 (`demo/mood/mood_demo.tscn`)
+  - A 시안 그림에 2D 조명·그림자(모닥불만 그림자), 흔들리는 불빛, 낮→노을→밤 색 변화, 안개 셰이더, 비·물튀김·불티 파티클, 걷는 생존자 3명
+  - 편집기에서 장면을 열고 F6. R 키로 처음부터
+  - 녹화: `godot --path . --write-movie out/f.png --fixed-fps 30 --quit-after 540 res://demo/mood/mood_demo.tscn`
+  - 재료 다시 뽑기: `python3 tools/mockup/scene_a_export.py demo/mood/art`
+  - 글꼴: Galmuri7 (SIL OFL, `demo/mood/art/Galmuri-OFL.md`)
