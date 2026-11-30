@@ -1,9 +1,44 @@
 {
 	"list": [
 		{
+			"id": "crafter",
+			"name": "JOB_CRAFTER",
+			"hero": true
+		},
+		{
+			"id": "runner",
+			"name": "JOB_RUNNER",
+			"stamina_decay_mult": 0.8,
+			"expedition": {
+				"time_mult": 0.75,
+				"flee_bonus": 20,
+				"carry_home": true
+			}
+		},
+		{
+			"id": "nurse",
+			"name": "JOB_NURSE",
+			"treat_mult": 1.5,
+			"delegates": [
+				"medical"
+			],
+			"expedition": {
+				"team_injury_mult": 0.7,
+				"downgrade_serious_chance": 0.5
+			}
+		},
+		{
+			"id": "civilian",
+			"name": "JOB_CIVILIAN",
+			"start_bonus": 10
+		},
+		{
 			"id": "mechanic",
 			"name": "JOB_MECHANIC",
-			"build_time_mult": 0.75,
+			"delegates": [
+				"tools",
+				"repair"
+			],
 			"repair_cost_mult": 0.5,
 			"expedition": {
 				"loot_add": {
@@ -12,23 +47,71 @@
 			}
 		},
 		{
-			"id": "runner",
-			"name": "JOB_RUNNER",
-			"stamina_decay_mult": 0.8,
+			"id": "tailor",
+			"name": "JOB_TAILOR",
+			"delegates": [
+				"clothing"
+			],
 			"expedition": {
-				"time_mult": 0.75,
-				"flee_bonus": 20
+				"loot_add": {
+					"cloth": 1
+				}
 			}
 		},
 		{
-			"id": "nurse",
-			"name": "JOB_NURSE",
-			"treat_mult": 1.5,
-			"revives_per_run": 1,
-			"revive_only_at_base": true,
+			"id": "cook",
+			"name": "JOB_COOK",
+			"delegates": [
+				"food"
+			],
+			"delegate_mult": 1.0,
+			"food_mult": 1.25,
 			"expedition": {
-				"team_injury_mult": 0.7,
-				"downgrade_serious_chance": 0.5
+				"food_decay_mult": 0.75
+			}
+		},
+		{
+			"id": "doctor",
+			"name": "JOB_DOCTOR",
+			"delegates": [
+				"medical"
+			],
+			"treat_mult": 1.5,
+			"expedition": {
+				"team_injury_mult": 0.8
+			}
+		},
+		{
+			"id": "electrician",
+			"name": "JOB_ELECTRICIAN",
+			"delegates": [
+				"power"
+			],
+			"expedition": {
+				"loot_add": {
+					"battery": 1
+				}
+			}
+		},
+		{
+			"id": "farmer",
+			"name": "JOB_FARMER",
+			"delegates": [
+				"smoked"
+			],
+			"rat_trap_add": 1,
+			"expedition": {
+				"loot_add": {
+					"ingredients": 2
+				}
+			}
+		},
+		{
+			"id": "police",
+			"name": "JOB_POLICE",
+			"guard_value": 2,
+			"expedition": {
+				"raider_bonus": 20
 			}
 		}
 	],

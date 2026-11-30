@@ -30,6 +30,10 @@ func rules() -> Dictionary:
 ## Called when a team leaves: decide when (in trip progress) events happen.
 func schedule(e: Dictionary) -> void:
 	e["events_at"] = []
+	if e.has("contact"):
+		# an errand run by a radio contact always calls in once
+		e["events_at"].append(gs._rng.randf_range(0.3, 0.7) * float(e["total"]))
+		return
 	if GameClock.day < int(rules().get("start_day", 6)):
 		return
 	var rng: RandomNumberGenerator = gs._rng
@@ -45,7 +49,7 @@ func schedule(e: Dictionary) -> void:
 
 ## Every game minute: start events whose time has come.
 func tick() -> void:
-	for e: Dictionary in gs.expeditions.active:
+	for e: Dictionary in gs.expeditions.active + gs.contacts.active:
 		if e["recalled"]:
 			continue
 		var at: Array = e.get("events_at", [])
@@ -78,8 +82,13 @@ func _pick_event(e: Dictionary, event_id: String) -> Dictionary:
 	if event_id != "":
 		return GameData.events.get(event_id, {})
 	var options: Array[Dictionary] = []
+	var contact := e.has("contact")
 	for eid: String in GameData.events:
 		var ev: Dictionary = GameData.events[eid]
+		if bool(ev.get("alone", false)) != contact:
+			continue
+		if ev.get("needs_lent", false) and String(e.get("lent", "")) == "":
+			continue
 		var locs: Variant = ev.get("locations", "any")
 		if locs is Array and not (locs as Array).has(e["location"]):
 			continue
@@ -142,7 +151,10 @@ func chance(c: Dictionary, e: Dictionary) -> float:
 		if b.has("job") and _team_has_job(e, String(b["job"])):
 			p += float(b["bonus"])
 	var members: Array[Survivor] = gs.expeditions.members_of(e)
-	p += float(r["team_bonus"].get(str(clampi(members.size(), 1, 3)), 0))
+	if e.has("contact"):
+		p += float(e.get("bonus", 0))
+	else:
+		p += float(r["team_bonus"].get(str(clampi(members.size(), 1, 3)), 0))
 	for row: Dictionary in r.get("day_bonus", []):
 		if GameClock.day >= int(row["from_day"]) and GameClock.day <= int(row["to_day"]):
 			p += float(row["bonus"])
@@ -171,6 +183,10 @@ func expire() -> void:
 			def = c["id"]
 	if def == "" and not pending["choices"].is_empty():
 		def = pending["choices"][0]["id"]
+	var e := _exp(int(pending["exp_id"]))
+	if e.has("contact"):
+		gs.contacts.change_trust(String(e["contact"]), "no_answer")
+		gs.warn("WARN_NOT_ANSWERED", null)
 	_resolve(def, true)
 
 
@@ -213,10 +229,10 @@ func _apply(e: Dictionary, eff: Dictionary, result: Dictionary) -> String:
 			members.append(s)
 	if eff.has("hours"):
 		var add := float(eff["hours"]) * 60.0
-		if e["recalled"]:
-			e["return_left"] = float(e["return_left"]) + add
+		if e.get("recalled", false):
+			e["return_left"] = max(1.0, float(e["return_left"]) + add)
 		else:
-			e["total"] = float(e["total"]) + add
+			e["total"] = max(float(e["elapsed"]) + 1.0, float(e["total"]) + add)
 		result["effects"].append("hours:%d" % int(eff["hours"]))
 	for kind: String in ["light", "serious"]:
 		for i in int(eff.get(kind + "_injuries", 0)):
@@ -247,7 +263,30 @@ func _apply(e: Dictionary, eff: Dictionary, result: Dictionary) -> String:
 	if eff.has("break_item"):
 		var id := String(eff["break_item"])
 		e["gear"][id] = max(0, int(e["gear"].get(id, 0)) - 1)
+		if e.get("worn", {}).has(id):
+			gs.gear.lose(members, id)
 		result["effects"].append("broke:" + id)
+	# radio errands while the crafter is alone (04-15)
+	if eff.get("contact_hurt", false):
+		gs.contacts.change_trust(String(e.get("contact", "")), "hurt")
+		result["effects"].append("trust:%d" % int(GameData.config["alone"]["trust"]["hurt"]))
+	if eff.has("raid_chance"):
+		gs.raids.extra_chance += float(eff["raid_chance"])
+	if eff.has("morale"):
+		gs.change_morale(float(eff["morale"]))
+	if eff.get("join_wounded", false):
+		e["join_wounded"] = true
+	if eff.has("base_consume"):
+		var pay: Dictionary = gs.care._resolve_items(eff["base_consume"])
+		for id: String in pay:
+			gs.take_item(id, int(pay[id]))
+	if eff.has("hero_stamina"):
+		var h: Survivor = gs.hero()
+		if h:
+			h.stamina = max(0.0, h.stamina + float(eff["hero_stamina"]))
+	if eff.get("lose_lent", false) and String(e.get("lent", "")) != "":
+		e["lent_lost"] = true
+		result["effects"].append("broke:" + String(e["lent"]))
 	if eff.get("status", "") == "wet":
 		for s in members:
 			s.wet = true
@@ -274,7 +313,7 @@ func _team_has_job(e: Dictionary, job: String) -> bool:
 
 
 func _exp(exp_id: int) -> Dictionary:
-	for e: Dictionary in gs.expeditions.active:
+	for e: Dictionary in gs.expeditions.active + gs.contacts.active:
 		if int(e["id"]) == exp_id:
 			return e
 	return {}

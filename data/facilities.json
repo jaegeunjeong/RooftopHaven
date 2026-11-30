@@ -25,7 +25,7 @@
 			"built_at_start": true,
 			"effects": {
 				"daily": {
-					"dirty_water": 6
+					"dirty_water": 7
 				},
 				"daily_rain": {
 					"dirty_water": 12

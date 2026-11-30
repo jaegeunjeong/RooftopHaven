@@ -74,8 +74,14 @@
 					"item": "battery",
 					"count": 1,
 					"chance": 0.25
+				},
+				{
+					"item": "antibiotics",
+					"count": 1,
+					"chance": 0.1
 				}
 			],
+			"recruit": 0.06,
 			"requires": []
 		},
 		{
@@ -123,6 +129,7 @@
 					"from_day": 6
 				}
 			],
+			"recruit": 0.08,
 			"requires": []
 		},
 		{
@@ -159,8 +166,14 @@
 					"item": "battery",
 					"count": 1,
 					"chance": 0.2
+				},
+				{
+					"item": "adrenaline",
+					"count": 1,
+					"chance": 0.05
 				}
 			],
+			"recruit": 0.1,
 			"requires": []
 		}
 	],

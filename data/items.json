@@ -140,8 +140,8 @@
 		{
 			"id": "iron_pipe",
 			"name": "ITEM_IRON_PIPE",
-			"category": "tool",
-			"slot": "tool",
+			"category": "weapon",
+			"slot": "weapon",
 			"durability": 10,
 			"guard_bonus": 1
 		},
@@ -165,7 +165,7 @@
 			"id": "canteen",
 			"name": "ITEM_CANTEEN",
 			"category": "survival",
-			"slot": "survival",
+			"slot": "tool",
 			"durability": 10,
 			"expedition": {
 				"water_decay_mult": 0.75
@@ -175,7 +175,6 @@
 			"id": "sleeping_bag",
 			"name": "ITEM_SLEEPING_BAG",
 			"category": "survival",
-			"slot": "survival",
 			"durability": 10,
 			"sleep_gain": 8,
 			"cold_chance_mult": 0.5
@@ -210,7 +209,9 @@
 			"id": "cloth_bag",
 			"name": "ITEM_CLOTH_BAG",
 			"category": "bag",
-			"slots": 8
+			"slot": "bag",
+			"slots": 8,
+			"extra_tool_slot": true
 		},
 		{
 			"id": "bandage",
@@ -265,6 +266,23 @@
 			"name": "ITEM_SPIKE_TRAP",
 			"category": "consumable",
 			"raid_strength": -2
+		},
+		{
+			"id": "charcoal",
+			"name": "ITEM_CHARCOAL",
+			"category": "material"
+		},
+		{
+			"id": "antibiotics",
+			"name": "ITEM_ANTIBIOTICS",
+			"category": "medical",
+			"treats": "infected"
+		},
+		{
+			"id": "adrenaline",
+			"name": "ITEM_ADRENALINE",
+			"category": "medical",
+			"revive_hero": true
 		}
 	],
 	"_source": "Obsidian rooftop-haven/04-수치설계 (2026-11-18). Edit numbers here; the notes are the design record."

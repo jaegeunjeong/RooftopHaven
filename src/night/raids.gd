@@ -17,6 +17,8 @@ var history: Array[Dictionary] = []
 var durability: Dictionary = {}       # defense facility id -> Array[int] per copy
 var raider_day: int = 0
 var all_awake: bool = false           # "wake everyone" was pressed tonight
+var extra_chance: float = 0.0         # from radio choices today (04-15 혼자 남음)
+var spy_bonus: int = 0                # a radio contact was a raider scout: next raiders stronger
 var _saved_guards: Dictionary = {}
 
 
@@ -29,6 +31,8 @@ func reset() -> void:
 	history.clear()
 	durability.clear()
 	all_awake = false
+	extra_chance = 0.0
+	spy_bonus = 0
 	_saved_guards.clear()
 	var rd: Array = cfg()["raiders"]["first_day"]
 	raider_day = gs._rng.randi_range(int(rd[0]), int(rd[1]))
@@ -53,7 +57,7 @@ func chance_tonight() -> float:
 	var day := GameClock.day
 	if _is_final_night(day):
 		return 1.0
-	var p: float = _by_day(inf["base_chance_by_day"], day, 0.2) + float(gs.trace) * float(inf["chance_per_trace"])
+	var p: float = _by_day(inf["base_chance_by_day"], day, 0.2) + float(gs.trace) * float(inf["chance_per_trace"]) + extra_chance
 	p = min(p, float(inf["chance_max"]))
 	if gs.weather_today() == "rain":
 		p *= float(inf["rain_mult"])
@@ -66,6 +70,7 @@ func strength_tonight() -> int:
 	var st := int(_by_day(inf["strength_by_day"], day, 2.0)) + int(floor(float(gs.trace) / 5.0)) * int(inf["strength_per_5_trace"])
 	if _is_final_night(day):
 		st += int(inf["final_night_bonus"])
+	st += int(gs.turned_bonus)
 	for fid: String in gs.built:
 		var eff: Dictionary = GameData.facility(fid).get("effects", {})
 		st += int(eff.get("infected_strength", 0)) * int(gs.built[fid])
@@ -73,7 +78,7 @@ func strength_tonight() -> int:
 
 
 func raider_strength() -> int:
-	return int(_by_day(cfg()["raiders"]["strength_by_day"], GameClock.day, 5.0))
+	return int(_by_day(cfg()["raiders"]["strength_by_day"], GameClock.day, 5.0)) + spy_bonus
 
 
 func raiders_tonight() -> bool:
@@ -98,13 +103,20 @@ func guards() -> Array[Survivor]:
 
 func defense() -> int:
 	var g := guards()
-	var guard_points := float(g.size()) * float(cfg()["defense"]["guard_value"])
+	var guard_points := 0.0
+	for s in g:
+		guard_points += float(GameData.job(s.job).get("guard_value", cfg()["defense"]["guard_value"]))
 	for fid: String in gs.built:
 		var eff: Dictionary = GameData.facility(fid).get("effects", {})
 		if int(gs.built[fid]) > 0 and not g.is_empty():
 			guard_points *= float(eff.get("guard_mult", 1.0))
 			guard_points += float(eff.get("guard_bonus", 0))
-	var weapons: int = min(g.size(), gs.count("iron_pipe"))
+	# weapons the guards have on (04-15: gear is worn, not taken from the storeroom)
+	var weapons := 0
+	for s in g:
+		var w := s.gear_id("weapon")
+		if w != "":
+			weapons += int(GameData.item(w).get("guard_bonus", 1))
 	return gs.defense_from_facilities() + int(floor(guard_points)) + weapons
 
 
@@ -150,6 +162,7 @@ func tick() -> void:
 
 func morning() -> void:
 	tonight.clear()
+	extra_chance = 0.0
 	if all_awake:
 		for s in gs.survivors:
 			s.guard = bool(_saved_guards.get(s.id, false))
@@ -181,6 +194,7 @@ func _roll_night() -> void:
 	if raiders_tonight():
 		tonight.append({"kind": "raiders", "minute": _now() + rng.randi_range(60, 6 * 60),
 				"strength": raider_strength(), "warned": false})
+		spy_bonus = 0
 		var iv: Array = cfg()["raiders"]["interval_days"]
 		raider_day = GameClock.day + rng.randi_range(int(iv[0]), int(iv[1]))
 	changed.emit()
@@ -208,6 +222,7 @@ func _resolve(raid: Dictionary) -> void:
 	for o: Dictionary in cfg()["outcomes"]:
 		if String(o["result"]) == result:
 			row = o
+	var bite_ok := kind == "infected"
 	match result:
 		"perfect":
 			if kind == "infected":
@@ -226,20 +241,37 @@ func _resolve(raid: Dictionary) -> void:
 				if rng.randf() < float(row.get("guard_injury", 0.6)):
 					var k := "serious" if rng.randf() < float(row.get("serious_share", 0.25)) else "light"
 					s.health = max(0.0, s.health + float(row.get("victim_health", 0)))
+					s.harm = "bleed"
 					gs.injure(s, k)
 					report["injuries"].append({"id": s.id, "kind": k})
+					_maybe_bite(s, bite_ok, report)
 			if kind == "raiders":
 				_steal(float(row.get("raider_steal", 0.1)), report)
 			else:
 				for i in int(row.get("infected_break_facilities", 1)):
 					_break_facility(report)
 		_:
+			# anyone already down when the base is overrun does not make it
+			for s in gs.survivors:
+				if s.life == Survivor.Life.COLLAPSED and s.at_base:
+					gs.care.die(s, "CAUSE_RAID")
 			var pool := at_base.duplicate()
 			for i in min(rng.randi_range(1, 2), pool.size()):
-				var s: Survivor = pool.pop_at(rng.randi_range(0, pool.size() - 1))
+				var s: Survivor = _pick_victim(pool, g.size())
+				pool.erase(s)
 				s.health = max(0.0, s.health + float(row.get("victim_health", 0)))
+				s.harm = "bleed"
 				gs.injure(s, "serious")
 				report["injuries"].append({"id": s.id, "kind": "serious"})
+				_maybe_bite(s, bite_ok, report)
+			# something comes down on someone
+			if not pool.is_empty() and rng.randf() < float(GameData.config["collapse"]["breach_crush_chance"]):
+				var c: Survivor = _pick_victim(pool, g.size())
+				c.harm = "crush"
+				c.health = 0.0
+				gs.warn("WARN_CRUSHED", c)
+				gs.care.collapse(c)
+				report["injuries"].append({"id": c.id, "kind": "crushed"})
 			_steal(float(row.get("storage_loss", 0.25)), report)
 			var br: Array = row.get("break_facilities", [1, 2])
 			for i in rng.randi_range(int(br[0]), int(br[1])):
@@ -251,6 +283,30 @@ func _resolve(raid: Dictionary) -> void:
 	changed.emit()
 	gs.built_changed.emit()
 	resolved.emit(report)
+
+
+## The crafter is half as likely to be the one hurt when two or more stand guard.
+func _pick_victim(pool: Array[Survivor], guard_count: int) -> Survivor:
+	var weights: Array[float] = []
+	var total := 0.0
+	for s in pool:
+		var w := 1.0
+		if s.is_hero and guard_count >= 2:
+			w = float(GameData.config["hero"]["raid_victim_mult_with_2_guards"])
+		weights.append(w)
+		total += w
+	var roll: float = gs._rng.randf() * total
+	for i in pool.size():
+		roll -= weights[i]
+		if roll <= 0.0:
+			return pool[i]
+	return pool[pool.size() - 1]
+
+
+func _maybe_bite(s: Survivor, bite_ok: bool, report: Dictionary) -> void:
+	if bite_ok and s.is_alive() and gs._rng.randf() < float(GameData.config["collapse"]["bite"]["chance"]):
+		gs.care.bite(s)
+		report["injuries"].append({"id": s.id, "kind": "bitten"})
 
 
 func _steal(fraction: float, report: Dictionary) -> void:

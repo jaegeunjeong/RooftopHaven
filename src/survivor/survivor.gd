@@ -33,6 +33,16 @@ var carried_food: int = 0           # rations packed for an expedition
 var carried_water: int = 0          # bottles packed for an expedition
 var wet: bool = false
 var cause_of_death: String = ""
+var is_hero: bool = false             # the crafter (04-15): never leaves, does the making
+var max_health: float = 100.0         # drops 20 each time they are brought back
+var revives: int = 0
+var collapse_cause: String = ""       # weak / bleed / infection / cold / poison / crush
+var harm: String = ""                 # what hurt them last (becomes the collapse cause)
+var free_minutes: int = 0             # crush: time spent digging them out
+var bitten_minutes: int = -1          # -1 = not bitten
+var amputated: bool = false
+var gear: Dictionary = {}             # slot -> {"id", "dur", "max", "repairs"}
+var joined_day: int = 0
 
 
 func _init(p_id: int, p_name_key: String, p_job: String, start_value: float) -> void:
@@ -43,6 +53,21 @@ func _init(p_id: int, p_name_key: String, p_job: String, start_value: float) -> 
 	food = start_value
 	water = start_value
 	stamina = start_value
+
+
+func job_is(j: String) -> bool:
+	return job == j
+
+
+func gear_id(slot: String) -> String:
+	return String(gear.get(slot, {}).get("id", ""))
+
+
+func has_gear(item_id: String) -> bool:
+	for slot: String in gear:
+		if gear[slot].get("id", "") == item_id:
+			return true
+	return false
 
 
 func is_alive() -> bool:

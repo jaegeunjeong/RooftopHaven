@@ -12,6 +12,7 @@
 			"station": "workbench",
 			"minutes": 30,
 			"prototype": true,
+			"category": "tools",
 			"name": "ITEM_HAMMER"
 		},
 		{
@@ -25,6 +26,7 @@
 			"station": "workbench",
 			"minutes": 45,
 			"prototype": true,
+			"category": "tools",
 			"name": "ITEM_CROWBAR"
 		},
 		{
@@ -39,6 +41,7 @@
 			"station": "workbench",
 			"minutes": 60,
 			"prototype": true,
+			"category": "survival",
 			"name": "ITEM_WATER_FILTER"
 		},
 		{
@@ -53,6 +56,7 @@
 			"station": "workbench",
 			"minutes": 90,
 			"prototype": true,
+			"category": "clothing",
 			"name": "ITEM_SLEEPING_BAG"
 		},
 		{
@@ -67,6 +71,11 @@
 			"minutes": 15,
 			"fuel": 1,
 			"prototype": true,
+			"category": "food",
+			"life": true,
+			"life_jobs": [
+				"cook"
+			],
 			"name": "ITEM_HEATED_CAN"
 		},
 		{
@@ -81,6 +90,11 @@
 			"station": "stove",
 			"minutes": 30,
 			"prototype": true,
+			"category": "food",
+			"life": true,
+			"life_jobs": [
+				"cook"
+			],
 			"name": "ITEM_VEGGIE_SOUP"
 		},
 		{
@@ -95,6 +109,7 @@
 			"station": "workbench",
 			"minutes": 45,
 			"prototype": true,
+			"category": "clothing",
 			"name": "ITEM_PONCHO"
 		},
 		{
@@ -109,6 +124,7 @@
 			"station": "workbench",
 			"minutes": 120,
 			"prototype": true,
+			"category": "clothing",
 			"name": "ITEM_WARM_COAT"
 		},
 		{
@@ -122,6 +138,12 @@
 			"station": "workbench",
 			"minutes": 15,
 			"prototype": true,
+			"category": "medical",
+			"life": true,
+			"life_jobs": [
+				"nurse",
+				"doctor"
+			],
 			"name": "ITEM_BANDAGE"
 		},
 		{
@@ -136,6 +158,7 @@
 			"station": "stove",
 			"minutes": 60,
 			"prototype": true,
+			"category": "medical",
 			"name": "ITEM_DISINFECTANT"
 		},
 		{
@@ -148,6 +171,7 @@
 			},
 			"station": "workbench",
 			"minutes": 15,
+			"category": "material",
 			"name": "ITEM_ROPE"
 		},
 		{
@@ -161,6 +185,9 @@
 			"station": "workbench",
 			"minutes": 5,
 			"uses_durability": "water_filter",
+			"category": "survival",
+			"life": true,
+			"life_jobs": [],
 			"name": "RECIPE_PURIFY_WATER"
 		},
 		{
@@ -174,6 +201,11 @@
 			"station": "stove",
 			"minutes": 60,
 			"fuel": 1,
+			"category": "food",
+			"life": true,
+			"life_jobs": [
+				"cook"
+			],
 			"name": "RECIPE_BOIL_WATER"
 		},
 		{
@@ -187,6 +219,7 @@
 			},
 			"station": "workbench",
 			"minutes": 30,
+			"category": "medical",
 			"name": "ITEM_SPLINT"
 		},
 		{
@@ -199,6 +232,7 @@
 			},
 			"station": "workbench",
 			"minutes": 30,
+			"category": "tools",
 			"name": "ITEM_IRON_PIPE"
 		},
 		{
@@ -212,6 +246,7 @@
 			},
 			"station": "workbench",
 			"minutes": 30,
+			"category": "tools",
 			"name": "ITEM_HATCHET"
 		},
 		{
@@ -224,6 +259,7 @@
 			},
 			"station": "workbench",
 			"minutes": 30,
+			"category": "survival",
 			"name": "ITEM_CANTEEN"
 		},
 		{
@@ -237,6 +273,7 @@
 			},
 			"station": "workbench",
 			"minutes": 60,
+			"category": "clothing",
 			"name": "ITEM_PADDED_WORKWEAR"
 		},
 		{
@@ -250,6 +287,7 @@
 			},
 			"station": "workbench",
 			"minutes": 45,
+			"category": "clothing",
 			"name": "ITEM_CLOTH_BAG"
 		},
 		{
@@ -263,6 +301,11 @@
 			"station": "stove",
 			"minutes": 15,
 			"fuel": 1,
+			"category": "food",
+			"life": true,
+			"life_jobs": [
+				"cook"
+			],
 			"name": "ITEM_MEAT_SKEWER"
 		},
 		{
@@ -276,6 +319,9 @@
 			},
 			"station": "workbench",
 			"minutes": 15,
+			"category": "survival",
+			"life": true,
+			"life_jobs": [],
 			"name": "ITEM_TORCH"
 		},
 		{
@@ -289,6 +335,7 @@
 			},
 			"station": "workbench",
 			"minutes": 60,
+			"category": "tools",
 			"name": "ITEM_SPIKE_TRAP"
 		},
 		{
@@ -301,6 +348,8 @@
 			},
 			"station": "workbench_2",
 			"minutes": 30,
+			"category": "material",
+			"hero_only": true,
 			"name": "ITEM_METAL_PLATE"
 		},
 		{
@@ -314,6 +363,10 @@
 			"station": "smoker",
 			"minutes": 120,
 			"fuel": 1,
+			"category": "food",
+			"tags": [
+				"smoked"
+			],
 			"name": "ITEM_JERKY"
 		},
 		{
@@ -327,6 +380,10 @@
 			"station": "smoker",
 			"minutes": 120,
 			"fuel": 1,
+			"category": "food",
+			"tags": [
+				"smoked"
+			],
 			"name": "RECIPE_JERKY_VEG"
 		},
 		{
@@ -345,6 +402,11 @@
 				"per_day": 3,
 				"trace_first": 1
 			},
+			"category": "salvage",
+			"life": true,
+			"life_jobs": [
+				"mechanic"
+			],
 			"name": "RECIPE_SALVAGE"
 		},
 		{
@@ -357,6 +419,7 @@
 			},
 			"station": "stove",
 			"minutes": 15,
+			"category": "food",
 			"name": "ITEM_RATION"
 		},
 		{
@@ -370,7 +433,35 @@
 			},
 			"station": "workbench",
 			"minutes": 30,
+			"category": "tools",
 			"name": "ITEM_CAN_LURE"
+		},
+		{
+			"id": "charcoal",
+			"output": {
+				"charcoal": 1
+			},
+			"inputs": {
+				"wood": 2
+			},
+			"station": "stove",
+			"minutes": 60,
+			"category": "material",
+			"name": "ITEM_CHARCOAL"
+		},
+		{
+			"id": "recharge_battery",
+			"output": {
+				"battery": 1
+			},
+			"inputs": {
+				"parts": 1,
+				"fuel": 1
+			},
+			"station": "workbench",
+			"minutes": 60,
+			"category": "power",
+			"name": "RECIPE_RECHARGE_BATTERY"
 		}
 	],
 	"_source": "Obsidian rooftop-haven/04-수치설계 (2026-11-18). Edit numbers here; the notes are the design record."

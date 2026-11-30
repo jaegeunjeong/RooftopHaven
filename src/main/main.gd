@@ -1,8 +1,9 @@
 extends Node2D
-## Entry scene for the grey-box prototype (stage 2).
+## Entry scene for the grey-box prototype (stage 2, crafter rules from stage 3.0).
 ## Left: base tabs (base view + night watch, build, craft, expedition, work
-## queue). Right: survivor cards and a short warning log. Reports for returning
-## teams and night raids pop up in the middle. Plain boxes and text on purpose.
+## queue). Right: survivor cards with their gear and a short warning log.
+## Reports for returning teams and night raids pop up in the middle. A start
+## panel asks for the crafter's name. Plain boxes and text on purpose.
 
 const FONT_SIZE := 10
 const BAR_COLORS := {
@@ -25,7 +26,11 @@ const BAD := Color(0.90, 0.55, 0.45)
 @onready var phase_label: Label = $UI/PhaseLabel
 
 var _theme: Theme
-var _cards: Dictionary = {}   # survivor id -> {head, bars}
+var _cards: Dictionary = {}   # survivor id -> {head, bars, gear}
+var _card_box: VBoxContainer
+var _card_ids: Array[int] = []
+var _start: PanelContainer
+var _alone_pick: Dictionary = {"contact": "", "share": "half", "lend": "", "meet": "midway"}
 var _status: Label
 var _log: Label
 var _log_lines: PackedStringArray = []
@@ -66,6 +71,7 @@ func _ready() -> void:
 	$Roof.visible = false
 	title_label.text = "%s · %s" % [tr("GAME_TITLE"), tr("PROTOTYPE_NOTE")]
 	_build_ui()
+	_show_start()
 	GameClock.minute_changed.connect(_on_minute_changed)
 	GameClock.phase_changed.connect(_on_phase_changed)
 	GameState.survivors_changed.connect(_refresh_survivors)
@@ -82,6 +88,7 @@ func _ready() -> void:
 	GameState.radio_answered.connect(_on_radio_answered)
 	GameState.night_changed.connect(_refresh_night)
 	GameState.expeditions.changed.connect(_update_exp_progress)
+	GameState.contacts.changed.connect(_refresh_expedition)
 	_on_minute_changed(GameClock.day, GameClock.hour, GameClock.minute)
 	_on_phase_changed(GameClock.phase)
 	_refresh_survivors()
@@ -124,40 +131,14 @@ func _build_ui() -> void:
 	panel.position = Vector2(400, 40)
 	panel.size = Vector2(232, 232)
 	ui.add_child(panel)
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 4)
-	panel.add_child(box)
-	for s in GameState.survivors:
-		var card := VBoxContainer.new()
-		card.add_theme_constant_override("separation", 0)
-		box.add_child(card)
-		var head := Label.new()
-		head.clip_text = true
-		head.custom_minimum_size = Vector2(220, 0)
-		card.add_child(head)
-		var bars: Dictionary = {}
-		for stat: String in STATS:
-			var row := HBoxContainer.new()
-			card.add_child(row)
-			var name_label := Label.new()
-			name_label.text = tr("STAT_" + stat.to_upper())
-			name_label.custom_minimum_size = Vector2(40, 0)
-			row.add_child(name_label)
-			var bar := ProgressBar.new()
-			bar.max_value = 100
-			bar.show_percentage = false
-			bar.custom_minimum_size = Vector2(146, 7)
-			bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			var fill := StyleBoxFlat.new()
-			fill.bg_color = BAR_COLORS[stat]
-			bar.add_theme_stylebox_override("fill", fill)
-			row.add_child(bar)
-			var value := Label.new()
-			value.custom_minimum_size = Vector2(26, 0)
-			value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-			row.add_child(value)
-			bars[stat] = [bar, value]
-		_cards[s.id] = {"head": head, "bars": bars}
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.custom_minimum_size = Vector2(226, 226)
+	panel.add_child(scroll)
+	_card_box = VBoxContainer.new()
+	_card_box.add_theme_constant_override("separation", 4)
+	scroll.add_child(_card_box)
+	_rebuild_cards()
 
 	_log = _label(ui, Vector2(402, 276), Vector2(230, 80))
 	_log.add_theme_color_override("font_color", Color(0.95, 0.80, 0.55))
@@ -290,6 +271,11 @@ func _refresh_status() -> void:
 
 
 func _refresh_survivors() -> void:
+	var ids: Array[int] = []
+	for s in GameState.survivors:
+		ids.append(s.id)
+	if ids != _card_ids:
+		_rebuild_cards()
 	for s in GameState.survivors:
 		var card: Dictionary = _cards.get(s.id, {})
 		if card.is_empty():
@@ -304,16 +290,135 @@ func _refresh_survivors() -> void:
 					state = "%s · %s" % [tr("ACT_EXPEDITION"), GameData.display_name(GameData.locations[e["location"]])]
 		elif s.guard and (GameClock.hour >= 22 or GameClock.hour < 4) and s.activity == Survivor.Activity.REST:
 			state = tr("NIGHT_WATCH")
-		if s.life != Survivor.Life.OK:
+		if s.life == Survivor.Life.COLLAPSED:
+			state = tr("UI_GOLDEN").format({"cause": GameState.care.tr_cause(s.collapse_cause), "h": _hm(GameState.care.minutes_left(s))})
+		elif s.life != Survivor.Life.OK:
 			state = tr("LIFE_" + Survivor.Life.keys()[s.life])
 		if s.injury != "":
 			state += " · " + tr("INJ_" + s.injury.to_upper())
-		(card["head"] as Label).text = "%s · %s · %s" % [tr(s.name_key), tr(GameData.job(s.job).get("name", "")), state]
+		if s.bitten_minutes >= 0:
+			state += " · " + tr("UI_BITTEN").format({"h": _hm(float(GameData.config["collapse"]["bite"]["hours"]) * 60.0 - s.bitten_minutes)})
+		if s.amputated:
+			state += " · " + tr("UI_AMPUTATED")
+		var job := tr(GameData.job(s.job).get("name", ""))
+		if s.is_hero:
+			job = "★ " + job
+		var head := card["head"] as Label
+		head.text = "%s · %s · %s" % [tr(s.name_key), job, state]
+		head.add_theme_color_override("font_color", BAD if s.life == Survivor.Life.COLLAPSED or s.bitten_minutes >= 0 else Color(0.92, 0.92, 0.88))
 		for stat: String in STATS:
 			var v: float = s.get(stat)
 			var pair: Array = card["bars"][stat]
 			(pair[0] as ProgressBar).value = v
 			(pair[1] as Label).text = str(int(ceil(v)))
+		var hp_pair: Array = card["bars"]["health"]
+		(hp_pair[0] as ProgressBar).max_value = 100
+		if s.max_health < 100.0:
+			(hp_pair[1] as Label).text = "%d/%d" % [int(ceil(s.health)), int(s.max_health)]
+		_refresh_gear_row(s, card["gear"] as HFlowContainer)
+
+
+## One card per survivor (rebuilt when someone joins).
+func _rebuild_cards() -> void:
+	for c in _card_box.get_children():
+		c.queue_free()
+	_cards.clear()
+	_card_ids.clear()
+	for s in GameState.survivors:
+		_card_ids.append(s.id)
+		var card := VBoxContainer.new()
+		card.add_theme_constant_override("separation", 0)
+		_card_box.add_child(card)
+		var head := Label.new()
+		head.clip_text = true
+		head.custom_minimum_size = Vector2(214, 0)
+		card.add_child(head)
+		var bars: Dictionary = {}
+		for stat: String in STATS:
+			var row := HBoxContainer.new()
+			card.add_child(row)
+			var name_label := Label.new()
+			name_label.text = tr("STAT_" + stat.to_upper())
+			name_label.custom_minimum_size = Vector2(40, 0)
+			row.add_child(name_label)
+			var bar := ProgressBar.new()
+			bar.max_value = 100
+			bar.show_percentage = false
+			bar.custom_minimum_size = Vector2(130, 7)
+			bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			var fill := StyleBoxFlat.new()
+			fill.bg_color = BAR_COLORS[stat]
+			bar.add_theme_stylebox_override("fill", fill)
+			row.add_child(bar)
+			var value := Label.new()
+			value.custom_minimum_size = Vector2(36, 0)
+			value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			row.add_child(value)
+			bars[stat] = [bar, value]
+		var gear := HFlowContainer.new()
+		gear.add_theme_constant_override("h_separation", 2)
+		gear.add_theme_constant_override("v_separation", 1)
+		gear.custom_minimum_size = Vector2(214, 0)
+		card.add_child(gear)
+		_cards[s.id] = {"head": head, "bars": bars, "gear": gear, "sig": ""}
+
+
+## Gear slots as small menu buttons: put something on, take it off, send it for repair.
+func _refresh_gear_row(s: Survivor, row: HFlowContainer) -> void:
+	var slots: Array[String] = GameState.gear.slots_of(s)
+	var sig := str(slots) + str(s.gear) + str(s.at_base) + str(GameState.inventory.size()) + str(GameState.tasks.size())
+	var card: Dictionary = _cards[s.id]
+	if card["sig"] == sig:
+		return
+	card["sig"] = sig
+	for c in row.get_children():
+		c.queue_free()
+	if not s.is_alive():
+		return
+	for slot: String in slots:
+		var mb := MenuButton.new()
+		mb.flat = false
+		mb.add_theme_font_size_override("font_size", 8)
+		var g: Dictionary = s.gear.get(slot, {})
+		var label := tr("SLOT_" + slot.to_upper())
+		if g.is_empty():
+			mb.text = "%s -" % label
+			mb.modulate = Color(0.75, 0.75, 0.75)
+		else:
+			mb.text = "%s %s" % [label, _thing_name(String(g["id"]))]
+			if int(g["max"]) > 0:
+				mb.text += " %d/%d" % [int(g["dur"]), int(g["max"])]
+				if int(g["dur"]) <= int(GameData.config["gear"]["broken_warn_at"]):
+					mb.modulate = Color(1.0, 0.7, 0.6)
+		mb.disabled = not s.at_base
+		var pop := mb.get_popup()
+		pop.add_theme_font_size_override("font_size", 9)
+		var actions: Array = []
+		if not g.is_empty():
+			pop.add_item(tr("GEAR_REMOVE"))
+			actions.append(["off", ""])
+			var rb := GameState.gear.repair_blocker(s, slot)
+			if rb != "REASON_NOT_BUILDABLE":
+				pop.add_item(tr("GEAR_REPAIR").format({"cost": _cost_text(GameState.gear.repair_cost(String(g["id"])))}))
+				pop.set_item_disabled(pop.item_count - 1, rb != "")
+				actions.append(["repair", ""])
+		for id: String in GameState.gear.options(slot):
+			pop.add_item("%s (%d)" % [_thing_name(id), GameState.count(id)])
+			actions.append(["on", id])
+		var sid := s.id
+		pop.id_pressed.connect(func(i: int) -> void:
+			var who := GameState._survivor(sid)
+			var act: Array = actions[i]
+			match String(act[0]):
+				"off":
+					GameState.gear.unequip(who, slot)
+				"repair":
+					GameState.gear.queue_repair(who, slot)
+				"on":
+					GameState.gear.equip(who, slot, String(act[1]))
+			_refresh_survivors()
+			_refresh_lists())
+		row.add_child(mb)
 
 
 func _refresh_lists() -> void:
@@ -410,6 +515,8 @@ func _refresh_craft() -> void:
 			var mins := float(r.get("minutes", 30))
 			var detail := "%s · %s" % [inputs, tr("MINUTES_FMT").format({"m": int(mins), "real": _real_time(mins)})]
 			var title := GameData.display_name(r)
+			if r.get("life", false):
+				detail += " · " + tr("CRAFT_LIFE")
 			var outs: Array = Dictionary(r.get("output", {})).keys()
 			var out_id: String = outs[0] if not outs.is_empty() else ""
 			if r.has("salvage"):
@@ -424,6 +531,22 @@ func _refresh_work() -> void:
 	for c in _work_list.get_children():
 		c.queue_free()
 	_work_bars.clear()
+	var dp: Dictionary = GameState.delegates_present()
+	if not dp.is_empty():
+		var drow := HFlowContainer.new()
+		_work_list.add_child(drow)
+		var dl := Label.new()
+		dl.text = tr("WORK_DELEGATE") + ":"
+		drow.add_child(dl)
+		for cat: String in dp:
+			var cb := CheckBox.new()
+			var names: PackedStringArray = []
+			for x: Survivor in dp[cat]:
+				names.append(tr(x.name_key))
+			cb.text = "%s → %s" % [tr(String(GameData.config["categories"].get(cat, cat))), ", ".join(names)]
+			cb.button_pressed = GameState.is_delegated(cat)
+			cb.toggled.connect(func(on: bool) -> void: GameState.set_delegated(cat, on))
+			drow.add_child(cb)
 	if GameState.tasks.is_empty():
 		var l := Label.new()
 		l.text = tr("WORK_EMPTY")
@@ -441,6 +564,8 @@ func _refresh_work() -> void:
 		var who := Label.new()
 		var w := GameState._survivor(int(t["worker"]))
 		who.text = tr(w.name_key) if w else tr("WAITING")
+		if not w and t["kind"] == "build" and float(t["done"]) < float(GameData.config["hero"]["build_setup_minutes"]):
+			who.tooltip_text = tr("TASK_SETUP")
 		who.custom_minimum_size = Vector2(52, 0)
 		if not w:
 			who.add_theme_color_override("font_color", MUTED)
@@ -512,6 +637,8 @@ func _reason_text(code: String) -> String:
 	match p[0]:
 		"REASON_NEED_ITEM":
 			return tr("REASON_NEED_ITEM").format({"item": _thing_name(p[1]), "n": p[2]})
+		"REASON_PREPAY":
+			return tr("REASON_PREPAY").format({"item": _thing_name(p[1])})
 		"REASON_NEED_TOOL", "REASON_NEED_FACILITY":
 			return tr(p[0]).format({"item": _thing_name(p[1])})
 		"REASON_NEED_STATION":
@@ -550,6 +677,9 @@ func _refresh_expedition() -> void:
 		c.queue_free()
 	_exp_bars.clear()
 	var X: Expeditions = GameState.expeditions
+	if GameState.is_alone():
+		_refresh_alone()
+		return
 	_section(_exp_list, tr("EXP_OUT"))
 	if X.active.is_empty():
 		_muted(_exp_list, tr("EXP_NONE_OUT"))
@@ -605,7 +735,7 @@ func _refresh_expedition() -> void:
 			_exp_place = lid
 			_refresh_expedition())
 		row.add_child(b)
-		var team: Array = picked if not picked.is_empty() else [GameState.survivors[1]]
+		var team: Array = picked if not picked.is_empty() else [_first_companion()]
 		var gear_preview := X.pick_gear(team, lid)
 		var est: Dictionary = X.estimate_trip(lid, team, int(gear_preview.get("torch", 0)) > 0)
 		var mins := float(est["real"])
@@ -633,9 +763,11 @@ func _refresh_expedition() -> void:
 		row.add_child(info)
 
 	_section(_exp_list, tr("EXP_TEAM"))
-	var team_row := HBoxContainer.new()
+	var team_row := HFlowContainer.new()
 	_exp_list.add_child(team_row)
 	for s in GameState.survivors:
+		if s.is_hero or not s.is_alive():
+			continue
 		var cb := CheckBox.new()
 		var blocker := X.member_blocker(s)
 		cb.text = tr(s.name_key) + ("" if blocker == "" else " (" + tr(blocker) + ")")
@@ -651,6 +783,9 @@ func _refresh_expedition() -> void:
 	for s in picked:
 		ids.append(s.id)
 	var gear := X.pick_gear(picked, _exp_place)
+	var worn: Dictionary = GameState.gear.worn_counts(picked)
+	for id: String in worn:
+		gear[id] = int(gear.get(id, 0)) + int(worn[id])
 	var gear_text: PackedStringArray = []
 	for id: String in gear:
 		gear_text.append("%s %d" % [_thing_name(id), int(gear[id])])
@@ -699,7 +834,7 @@ func _refresh_night() -> void:
 	if GameClock.day >= 7:
 		_muted(_night_box, tr("NIGHT_RAIDERS"))
 	if true:
-		var row := HBoxContainer.new()
+		var row := HFlowContainer.new()
 		_night_box.add_child(row)
 		var l := Label.new()
 		l.text = tr("NIGHT_WATCH") + ":"
@@ -747,14 +882,28 @@ func _show_next_report() -> void:
 		return
 	var r: Dictionary = _reports.pop_front()
 	var lines: PackedStringArray = []
-	if r["kind"] == "expedition":
+	if r["kind"] == "expedition" or r["kind"] == "contact":
 		var place := GameData.display_name(GameData.locations[r["location"]])
-		lines.append(tr("REPORT_EXP_TITLE").format({"place": place}) + ("  " + tr("REPORT_RECALLED") if r["recalled"] else ""))
+		if r["kind"] == "contact":
+			lines.append(tr("REPORT_CONTACT_TITLE").format({"contact": GameState.contacts.contact_name(String(r["contact"])), "place": place}))
+			if r.get("vanished", false):
+				lines.append(tr("WARN_CONTACT_VANISHED").format({"contact": GameState.contacts.contact_name(String(r["contact"]))}))
+		else:
+			lines.append(tr("REPORT_EXP_TITLE").format({"place": place}) + ("  " + tr("REPORT_RECALLED") if r["recalled"] else ""))
 		var loot: PackedStringArray = []
 		for id: String in r["loot"]:
 			loot.append("%s %d" % [_thing_name(id), int(r["loot"][id])])
-		lines.append("%s: %s" % [tr("REPORT_LOOT"), ", ".join(loot) if not loot.is_empty() else tr("REPORT_NOTHING")])
-		lines.append("%s: %s" % [tr("REPORT_INJURIES"), _injury_text(r["injuries"])])
+		lines.append("%s: %s" % [tr("REPORT_YOUR_SHARE" if r["kind"] == "contact" else "REPORT_LOOT"), ", ".join(loot) if not loot.is_empty() else tr("REPORT_NOTHING")])
+		if r["kind"] == "expedition":
+			lines.append("%s: %s" % [tr("REPORT_INJURIES"), _injury_text(r["injuries"])])
+		if r.has("lent_lost"):
+			lines.append(tr("REPORT_LENT_LOST").format({"item": _thing_name(String(r["lent_lost"]))}))
+		for bid: String in r.get("broken", []):
+			lines.append(tr("RADIO_EFFECT_BROKE").format({"item": _thing_name(bid)}))
+		for jid: Variant in r.get("joined", []):
+			var js := GameState._survivor(int(jid))
+			if js:
+				lines.append(tr("REPORT_JOINED").format({"name": tr(js.name_key)}))
 		for entry: Dictionary in r.get("radio", []):
 			var ev: Dictionary = GameData.events.get(entry["event"], {})
 			var ch_text := ""
@@ -802,6 +951,10 @@ func _injury_text(list: Array) -> String:
 	for i: Dictionary in list:
 		var s := GameState._survivor(int(i["id"]))
 		var kind := tr("REPORT_PATCHED") if i["kind"] == "patched" else tr("INJ_" + String(i["kind"]).to_upper())
+		if i["kind"] == "bitten":
+			kind = tr("UI_BITTEN").format({"h": "48h"})
+		elif i["kind"] == "crushed":
+			kind = tr("COLLAPSE_CRUSH")
 		parts.append("%s %s" % [tr(s.name_key) if s else "?", kind])
 	return ", ".join(parts)
 
@@ -973,7 +1126,9 @@ func _show_result(r: StringName, score_value: int) -> void:
 	for s in GameState.survivors:
 		var l := Label.new()
 		var state := tr("LIFE_" + Survivor.Life.keys()[s.life])
-		l.text = "%s · %s · %s" % [tr(s.name_key), tr(GameData.job(s.job).get("name", "")), state]
+		if s.life == Survivor.Life.DEAD and s.cause_of_death != "":
+			state += " (%s)" % tr(s.cause_of_death)
+		l.text = "%s%s · %s · %s" % ["★ " if s.is_hero else "", tr(s.name_key), tr(GameData.job(s.job).get("name", "")), state]
 		left.add_child(l)
 	var raids: Array[Dictionary] = GameState.raids.history
 	var held := 0
@@ -1039,3 +1194,171 @@ func _play_again() -> void:
 
 func _on_morale_changed(_v: float) -> void:
 	_refresh_status()
+
+
+func _first_companion() -> Survivor:
+	for s in GameState.survivors:
+		if not s.is_hero and s.is_alive():
+			return s
+	return GameState.survivors[0]
+
+
+# ------------------------------------------------------------------ start panel (3.0)
+
+## Ask for the crafter's name before the clock starts.
+func _show_start() -> void:
+	GameClock.set_process(false)
+	_start = PanelContainer.new()
+	_start.theme = _theme
+	_start.position = Vector2(150, 90)
+	_start.custom_minimum_size = Vector2(340, 0)
+	var st := StyleBoxFlat.new()
+	st.bg_color = Color(0.06, 0.065, 0.075, 0.98)
+	st.border_color = Color(0.85, 0.75, 0.40)
+	st.set_border_width_all(2)
+	st.set_content_margin_all(12)
+	_start.add_theme_stylebox_override("panel", st)
+	_start.z_index = 60
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 6)
+	_start.add_child(v)
+	var title := Label.new()
+	title.text = tr("GAME_TITLE")
+	title.add_theme_font_size_override("font_size", 16)
+	title.add_theme_color_override("font_color", Color(0.95, 0.85, 0.50))
+	v.add_child(title)
+	var info := Label.new()
+	info.text = tr("UI_START_INFO")
+	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	info.custom_minimum_size = Vector2(316, 0)
+	v.add_child(info)
+	var row := HBoxContainer.new()
+	v.add_child(row)
+	var l := Label.new()
+	l.text = tr("UI_HERO_NAME")
+	row.add_child(l)
+	var edit := LineEdit.new()
+	edit.text = GameState.hero_name
+	edit.max_length = 12
+	edit.custom_minimum_size = Vector2(140, 0)
+	row.add_child(edit)
+	var rnd := Button.new()
+	rnd.text = tr("UI_RANDOM_NAME")
+	rnd.pressed.connect(func() -> void: edit.text = GameState.random_hero_name())
+	row.add_child(rnd)
+	var go := Button.new()
+	go.text = tr("UI_START")
+	var start := func() -> void:
+		GameState.new_run(0, edit.text)
+		_start.queue_free()
+		GameClock.set_process(true)
+		_rebuild_cards()
+		_refresh_survivors()
+		_refresh_lists()
+	go.pressed.connect(start)
+	edit.text_submitted.connect(func(_t: String) -> void: start.call())
+	v.add_child(go)
+	$UI.add_child(_start)
+	edit.grab_focus()
+
+
+# ------------------------------------------------------------------ alone: radio errands (3.0)
+
+func _refresh_alone() -> void:
+	var C: Contacts = GameState.contacts
+	_section(_exp_list, tr("ALONE_TITLE"))
+	_muted(_exp_list, tr("ALONE_INFO"))
+	for e: Dictionary in C.active:
+		_muted(_exp_list, tr("ALONE_OUT").format({"contact": C.contact_name(String(e["contact"])),
+				"place": GameData.display_name(GameData.locations[e["location"]])}) + "  " + tr("EXP_ETA").format(
+				{"left": _hm(float(e["total"]) - float(e["elapsed"]))}))
+	# who is on the radio today
+	for cid: String in C.today:
+		var c: Dictionary = C.contact(cid)
+		var row := HBoxContainer.new()
+		_exp_list.add_child(row)
+		var b := Button.new()
+		b.text = ("▶ " if _alone_pick["contact"] == cid else "   ") + GameData.display_name(c)
+		b.custom_minimum_size = Vector2(130, 0)
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.pressed.connect(func() -> void:
+			_alone_pick["contact"] = cid
+			_refresh_expedition())
+		row.add_child(b)
+		var info := Label.new()
+		info.text = "%s · %s" % [tr(String(c["info"])), tr("ALONE_TRUST").format({"n": C.trust_of(cid)})]
+		info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		info.custom_minimum_size = Vector2(230, 0)
+		info.add_theme_color_override("font_color", MUTED)
+		row.add_child(info)
+	var cid_now := String(_alone_pick["contact"])
+	if cid_now == "" or not C.today.has(cid_now):
+		_muted(_exp_list, tr("REASON_PICK_CONTACT"))
+		return
+	if C.contact(cid_now).get("trade", false):
+		var o: Dictionary = C.trade_offer()
+		var tb := Button.new()
+		tb.text = tr("ALONE_TRADE").format({"give": _cost_text(o.get("give", {})), "get": _cost_text(o.get("get", {}))})
+		var why := C.trade_blocker()
+		tb.disabled = why != ""
+		tb.pressed.connect(func() -> void:
+			C.trade()
+			_refresh_lists())
+		_exp_list.add_child(tb)
+		if why != "":
+			_muted(_exp_list, _reason_text(why))
+		return
+	# where
+	_section(_exp_list, tr("EXP_PLACE"))
+	var places := HFlowContainer.new()
+	_exp_list.add_child(places)
+	for lid: String in GameData.locations:
+		var pb := Button.new()
+		pb.text = ("▶ " if lid == _exp_place else "") + GameData.display_name(GameData.locations[lid])
+		pb.disabled = GameClock.day < int(GameData.locations[lid].get("from_day", 1))
+		pb.pressed.connect(func() -> void:
+			_exp_place = lid
+			_refresh_expedition())
+		places.add_child(pb)
+	# terms
+	for pair: Array in [["ALONE_SHARE", "share", ["many", "half", "few"], "SHARE_"], ["ALONE_MEET", "meet", ["base", "midway"], "MEET_"]]:
+		var row2 := HFlowContainer.new()
+		_exp_list.add_child(row2)
+		var l := Label.new()
+		l.text = tr(String(pair[0])) + ":"
+		row2.add_child(l)
+		for opt: String in pair[2]:
+			var ob := Button.new()
+			ob.text = ("▶ " if _alone_pick[pair[1]] == opt else "") + tr(String(pair[3]) + opt.to_upper())
+			var key := String(pair[1])
+			ob.pressed.connect(func() -> void:
+				_alone_pick[key] = opt
+				_refresh_expedition())
+			row2.add_child(ob)
+	var lend_row := HFlowContainer.new()
+	_exp_list.add_child(lend_row)
+	var ll := Label.new()
+	ll.text = tr("ALONE_LEND") + ":"
+	lend_row.add_child(ll)
+	var lend_opts: Array[String] = [""]
+	for id: String in GameState.inventory:
+		if GameState.count(id) > 0 and Gear.slot_of_item(id) in ["weapon", "tool", "clothing"]:
+			lend_opts.append(id)
+	for id: String in lend_opts:
+		var lb := Button.new()
+		lb.text = ("▶ " if _alone_pick["lend"] == id else "") + (tr("LEND_NONE") if id == "" else _thing_name(id))
+		lb.pressed.connect(func() -> void:
+			_alone_pick["lend"] = id
+			_refresh_expedition())
+		lend_row.add_child(lb)
+	var go := Button.new()
+	go.text = tr("ALONE_SEND")
+	var blocker := C.send_blocker(cid_now, _exp_place, String(_alone_pick["lend"]))
+	go.disabled = blocker != ""
+	go.pressed.connect(func() -> void:
+		if C.send(cid_now, _exp_place, String(_alone_pick["share"]), String(_alone_pick["lend"]), String(_alone_pick["meet"])):
+			_alone_pick["lend"] = ""
+			_refresh_lists())
+	_exp_list.add_child(go)
+	if blocker != "":
+		_muted(_exp_list, _reason_text(blocker))

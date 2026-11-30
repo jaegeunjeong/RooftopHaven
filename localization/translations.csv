@@ -289,3 +289,151 @@ SCORE_MATERIALS,Materials left,남은 재료
 SCORE_BLUEPRINTS,Blueprints,설계도
 SCORE_TOTAL,Total,합계
 RADIO_CHANCE_SURE,certain,확정
+ITEM_CHARCOAL,Charcoal,숯
+ITEM_ANTIBIOTICS,Antibiotics,항생제
+ITEM_ADRENALINE,Adrenaline shot,아드레날린 주사
+RECIPE_RECHARGE_BATTERY,Recharge a battery,배터리 충전
+EV_ALONE_FULL_BAG,Bag is full,가방이 꽉 찼다
+EV_ALONE_FULL_BAG_LINE,My bag's full. Should I keep loading?,가방이 꽉 찼어. 더 담을까?
+EV_CH_FULL_BACK,Come back now,그만 돌아와
+EV_CH_FULL_MORE,Load more,더 담아라
+EV_ALONE_FOLLOWED,Being followed,누가 따라온다
+EV_ALONE_FOLLOWED_LINE,"Someone's following me, I think.",누가 따라오는 것 같아.
+EV_CH_FOLLOWED_AROUND,Take the long way,돌아서 와라
+EV_CH_FOLLOWED_STRAIGHT,Come straight here,그냥 와라
+EV_ALONE_WOUNDED,Someone hurt,다친 사람
+EV_ALONE_WOUNDED_LINE,There's a hurt guy here. Bring him?,다친 사람이 있어. 데려갈까?
+EV_CH_WOUNDED_LEAVE,Leave him,두고 와라
+EV_CH_WOUNDED_BRING,Bring him,데려와라
+EV_ALONE_GEAR_BROKE,Your gear broke,장비가 망가졌다
+EV_ALONE_GEAR_BROKE_LINE,The thing you lent me just broke.,네가 빌려준 장비가 망가졌어.
+EV_CH_GEAR_FIX,Talk them through a fix,고치는 법을 알려 준다
+EV_CH_GEAR_DROP,Drop it and come back,버리고 와라
+EV_ALONE_SHORTCUT,A shortcut,지름길
+EV_ALONE_SHORTCUT_LINE,There's a shortcut through the subway. Risky.,지하철로 가면 빨라. 대신 위험해.
+EV_CH_SHORTCUT_NO,Stay on the street,큰길로 와라
+EV_CH_SHORTCUT_YES,Take the shortcut,지름길로 와라
+NAME_MINJUN,Minjun,민준
+HERO_NAME_1,Jaeho,재호
+HERO_NAME_2,Yuna,유나
+HERO_NAME_3,Taegyu,태규
+HERO_NAME_4,Sora,소라
+HERO_NAME_5,Dongha,동하
+HERO_NAME_6,Eunji,은지
+NAME_JIHO,Jiho,지호
+NAME_MIRAE,Mirae,미래
+NAME_GEONU,Geonu,건우
+NAME_HYEJIN,Hyejin,혜진
+NAME_SEUNGMIN,Seungmin,승민
+NAME_ARA,Ara,아라
+NAME_JUNSEO,Junseo,준서
+NAME_BORA,Bora,보라
+CONTACT_SCAVENGER,Wandering scavenger,떠돌이 청소부
+CONTACT_SCAVENGER_INFO,Steady. Normal haul.,무난하다. 수확 보통
+CONTACT_SOLDIER,Wounded soldier,다친 군인
+CONTACT_SOLDIER_INFO,Goes anywhere. Wants medicine first.,위험한 곳도 간다. 약을 먼저 원한다
+CONTACT_KIDS,Young siblings,어린 남매
+CONTACT_KIDS_INFO,Small haul. Trust builds fast. Both join.,수확이 적다. 믿음이 빨리 쌓인다. 합류하면 둘 다 온다
+CONTACT_TRADER,Radio operator at another base,다른 거점의 무전수
+CONTACT_TRADER_INFO,Trades only: 3 of yours for 2 of theirs.,물물교환만 한다: 내 물건 3 → 원하는 재료 2
+CONTACT_SHADY,Strange voice,수상한 목소리
+CONTACT_SHADY_INFO,Big haul. Might be a raider scout.,수확이 크다. 약탈자 정탐꾼일 수도 있다
+JOB_CRAFTER,Crafter,기술자
+JOB_CIVILIAN,Civilian,일반인
+JOB_TAILOR,Tailor,재봉사
+JOB_COOK,Cook,요리사
+JOB_DOCTOR,Doctor,의사
+JOB_ELECTRICIAN,Electrician,전기 기술자
+JOB_FARMER,Farmer,농부
+JOB_POLICE,Ex-cop,전직 경찰
+CAT_TOOLS,Tools,도구
+CAT_SURVIVAL,Survival gear,생존 도구
+CAT_CLOTHING,Clothing & bags,의류·가방
+CAT_FOOD,Food,음식
+CAT_MEDICAL,Medicine,의료
+CAT_MATERIAL,Materials,가공품
+CAT_POWER,Power,전력
+CAT_SMOKED,Smoking,훈제
+CAT_REPAIR,Repairs,수리
+CAT_SALVAGE,Salvage,해체
+REASON_HERO_STAYS,The crafter never leaves the roof,주인공은 옥상을 떠나지 않음
+REASON_AMPUTATED,Can't go out any more,더는 원정을 못 감
+REASON_RISKY,They won't go there without gear,장비 없이는 거기 안 간다
+REASON_PREPAY,Wants {item} first,{item}을(를) 먼저 원한다
+REASON_ALONE_USED,Already used the radio today,오늘은 무전을 이미 썼다
+REASON_ALONE_HOURS,The radio works 08:00-16:00,무전은 08~16시에만
+REASON_PICK_CONTACT,Pick someone on the radio,무전 상대를 고르세요
+REASON_CONTACT_OUT,Someone is already out for you,이미 나간 사람이 있음
+COLLAPSE_WEAK,weakness,쇠약
+COLLAPSE_BLEED,bleeding,출혈
+COLLAPSE_INFECTION,infection shock,감염 쇼크
+COLLAPSE_COLD,hypothermia,저체온
+COLLAPSE_POISON,poisoning,중독
+COLLAPSE_CRUSH,trapped,깔림
+CAUSE_AFTEREFFECT,too many close calls,후유증 누적
+CAUSE_TURNED,turned,변이
+CAUSE_RAID,killed in the raid,습격
+WARN_COLLAPSED_CAUSE,{name} collapsed ({cause}). {h} to save them,{name}이(가) 쓰러졌다 ({cause}). {h} 안에 살려야 한다
+WARN_REVIVED_BY,{who} saved {name} ({item}),{who}이(가) {name}을(를) 살렸다 ({item})
+WARN_REVIVE_FAILED,{who} tried to save {name} and failed,{who}이(가) {name}을(를) 살리려 했지만 실패했다
+WARN_FREED,{name} was pulled out of the rubble,{name}을(를) 잔해에서 꺼냈다
+WARN_DIED,{name} died ({cause}),{name}이(가) 죽었다 ({cause})
+WARN_AFTEREFFECT,{name}'s max health is now {n},{name}의 최대 건강이 {n}(으)로 줄었다 (후유증)
+WARN_BITTEN,{name} was bitten! 48h to treat it,{name}이(가) 물렸다! 48시간 안에 처치해야 한다
+WARN_AMPUTATED,"The nurse amputated {name}'s arm. Alive, but no more expeditions",간호사가 {name}의 팔을 절단했다. 살았지만 다시는 원정을 못 간다
+WARN_TURNED,{name} turned. The infected are stronger tonight,{name}이(가) 변이했다. 오늘 밤 감염체가 더 강하다
+WARN_CRUSHED,{name} is trapped under the rubble,{name}이(가) 무너진 잔해에 깔렸다
+WARN_JOINED,{name} ({job}) joined the base,{name}({job})이(가) 거점에 합류했다
+WARN_GEAR_WORN,{name}'s {item} needs repair,{name}의 {item} 수리 필요
+WARN_GEAR_BROKE,{name}'s {item} broke,{name}의 {item}이(가) 망가졌다
+WARN_REPAIRED,{name} repaired the {item},{name}이(가) {item}을(를) 고쳤다
+WARN_ALONE,Everyone is gone. Only the radio is left,모두 떠났다. 남은 건 무전기뿐이다
+WARN_CONTACT_LEFT,{contact} set out for {place},{contact}이(가) {place}(으)로 출발했다
+WARN_CONTACT_BACK,{contact} left supplies at {where},{contact}이(가) {where}에 물자를 두고 갔다
+WARN_CONTACT_VANISHED,{contact} vanished with the haul,{contact}이(가) 물자를 들고 사라졌다
+WARN_CONTACT_SPY,That voice was a raider scout. They know where we are,그 목소리는 약탈자 정탐꾼이었다. 거점 위치가 알려졌다
+WARN_TRADED,Trade done: {give} for {get},교환 완료: {give} → {get}
+WARN_NOT_ANSWERED,No answer on the radio: trust -5,무전에 답하지 않았다: 믿음 -5
+RESULT_HERO_DIED,The crafter is gone. The base falls silent,주인공이 쓰러졌다. 거점은 끝났다
+UI_HERO_NAME,Your name,주인공 이름
+UI_START,Start,시작
+UI_RANDOM_NAME,Random,무작위
+UI_START_INFO,"You are the crafter on the roof. You make everything; your companions go out, guard and cook.","당신은 옥상 공방의 기술자입니다. 제작은 모두 당신이 하고, 동료는 원정·경비·밥을 맡습니다."
+SLOT_WEAPON,Weapon,무기
+SLOT_CLOTHING,Clothes,옷
+SLOT_BAG,Bag,가방
+SLOT_TOOL,Tool,도구
+SLOT_TOOL2,Tool 2,도구2
+GEAR_REMOVE,Take off,빼기
+GEAR_REPAIR,Repair ({cost}),수리 ({cost})
+TASK_REPAIR,Repair {item},{item} 수리
+TASK_SETUP,needs the crafter to set up,주인공이 자리 잡아야 함
+WORK_DELEGATE,Hand over,맡기기
+CRAFT_LIFE,companions can make,동료도 만듦
+UI_HERO,crafter,주인공
+UI_MAXHP,max {n},최대 {n}
+UI_BITTEN,bitten {h},물림 {h}
+UI_GOLDEN,"{cause}, {h} left","{cause}, {h} 남음"
+UI_AMPUTATED,one arm,한 팔
+ALONE_TITLE,Radio errands (you are alone),무전 원정 (혼자 남음)
+ALONE_INFO,"Once a day, 08:00-16:00. Pick who, where and on what terms. Trust 60+ and they may join.","하루 한 번, 08~16시. 상대·장소·조건을 고른다. 믿음이 60을 넘으면 합류할 수도 있다."
+ALONE_TRUST,trust {n},믿음 {n}
+ALONE_SHARE,Share,몫
+SHARE_MANY,Generous (keep 30%),많이 (내 몫 30%)
+SHARE_HALF,Half,반반
+SHARE_FEW,Stingy (keep 80%),적게 (내 몫 80%)
+ALONE_LEND,Lend gear,장비 빌려주기
+LEND_NONE,Nothing,안 빌려줌
+ALONE_MEET,Drop point,만날 곳
+MEET_BASE,Base (they learn where),거점 (위치 알려 줌)
+MEET_MIDWAY,Halfway,중간 지점
+ALONE_SEND,Send over the radio,무전으로 맡기기
+ALONE_TRADE,Trade {give} for {get},{give} → {get} 교환
+ALONE_OUT,{contact}: {place},{contact}: {place}
+WHERE_BASE,the stairwell door,계단실 문 앞
+WHERE_MIDWAY,the halfway point,중간 지점
+REPORT_CONTACT_TITLE,{contact} came back from {place},{contact}이(가) {place}에서 돌아왔다
+REPORT_YOUR_SHARE,Your share,내 몫
+REPORT_JOINED,{name} joined the base,{name}이(가) 합류했다
+REPORT_LENT_LOST,The lent {item} did not come back,빌려준 {item}은(는) 돌아오지 않았다
+RADIO_EFFECT_TRUST,trust {n},믿음 {n}

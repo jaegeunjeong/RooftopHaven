@@ -244,6 +244,205 @@
 					}
 				}
 			]
+		},
+		{
+			"id": "alone_full_bag",
+			"alone": true,
+			"locations": "any",
+			"title": "EV_ALONE_FULL_BAG",
+			"line": "EV_ALONE_FULL_BAG_LINE",
+			"choices": [
+				{
+					"id": "full_back",
+					"text": "EV_CH_FULL_BACK",
+					"default": true,
+					"requires": null,
+					"base_chance": 1.0,
+					"tag": null,
+					"bonus": [],
+					"consume": null,
+					"success": {},
+					"fail": {}
+				},
+				{
+					"id": "full_more",
+					"text": "EV_CH_FULL_MORE",
+					"default": false,
+					"requires": null,
+					"base_chance": 0.7,
+					"tag": null,
+					"bonus": [],
+					"consume": null,
+					"success": {
+						"loot_mult": 0.3,
+						"hours": 2
+					},
+					"fail": {
+						"hours": 2,
+						"contact_hurt": true
+					}
+				}
+			]
+		},
+		{
+			"id": "alone_followed",
+			"alone": true,
+			"locations": "any",
+			"title": "EV_ALONE_FOLLOWED",
+			"line": "EV_ALONE_FOLLOWED_LINE",
+			"choices": [
+				{
+					"id": "followed_around",
+					"text": "EV_CH_FOLLOWED_AROUND",
+					"default": true,
+					"requires": null,
+					"base_chance": 1.0,
+					"tag": null,
+					"bonus": [],
+					"consume": null,
+					"success": {
+						"hours": 3
+					},
+					"fail": {}
+				},
+				{
+					"id": "followed_straight",
+					"text": "EV_CH_FOLLOWED_STRAIGHT",
+					"default": false,
+					"requires": null,
+					"base_chance": 0.6,
+					"tag": null,
+					"bonus": [],
+					"consume": null,
+					"success": {},
+					"fail": {
+						"trace": 4,
+						"raid_chance": 0.15
+					}
+				}
+			]
+		},
+		{
+			"id": "alone_wounded",
+			"alone": true,
+			"locations": "any",
+			"title": "EV_ALONE_WOUNDED",
+			"line": "EV_ALONE_WOUNDED_LINE",
+			"choices": [
+				{
+					"id": "wounded_leave",
+					"text": "EV_CH_WOUNDED_LEAVE",
+					"default": true,
+					"requires": null,
+					"base_chance": 1.0,
+					"tag": null,
+					"bonus": [],
+					"consume": null,
+					"success": {
+						"morale": -5
+					},
+					"fail": {}
+				},
+				{
+					"id": "wounded_bring",
+					"text": "EV_CH_WOUNDED_BRING",
+					"default": false,
+					"requires": null,
+					"base_chance": 1.0,
+					"tag": null,
+					"bonus": [],
+					"consume": null,
+					"success": {
+						"join_wounded": true,
+						"base_consume": {
+							"food": 2,
+							"water": 2
+						}
+					},
+					"fail": {}
+				}
+			]
+		},
+		{
+			"id": "alone_gear_broke",
+			"alone": true,
+			"locations": "any",
+			"needs_lent": true,
+			"title": "EV_ALONE_GEAR_BROKE",
+			"line": "EV_ALONE_GEAR_BROKE_LINE",
+			"choices": [
+				{
+					"id": "gear_fix",
+					"text": "EV_CH_GEAR_FIX",
+					"default": true,
+					"requires": null,
+					"base_chance": 0.8,
+					"tag": null,
+					"bonus": [],
+					"consume": null,
+					"success": {
+						"hero_stamina": -10
+					},
+					"fail": {
+						"hero_stamina": -10,
+						"lose_lent": true
+					}
+				},
+				{
+					"id": "gear_drop",
+					"text": "EV_CH_GEAR_DROP",
+					"default": false,
+					"requires": null,
+					"base_chance": 1.0,
+					"tag": null,
+					"bonus": [],
+					"consume": null,
+					"success": {
+						"lose_lent": true,
+						"hours": -1
+					},
+					"fail": {}
+				}
+			]
+		},
+		{
+			"id": "alone_shortcut",
+			"alone": true,
+			"locations": "any",
+			"title": "EV_ALONE_SHORTCUT",
+			"line": "EV_ALONE_SHORTCUT_LINE",
+			"choices": [
+				{
+					"id": "shortcut_no",
+					"text": "EV_CH_SHORTCUT_NO",
+					"default": true,
+					"requires": null,
+					"base_chance": 1.0,
+					"tag": null,
+					"bonus": [],
+					"consume": null,
+					"success": {},
+					"fail": {}
+				},
+				{
+					"id": "shortcut_yes",
+					"text": "EV_CH_SHORTCUT_YES",
+					"default": false,
+					"requires": null,
+					"base_chance": 0.55,
+					"tag": null,
+					"bonus": [],
+					"consume": null,
+					"success": {
+						"hours": -2,
+						"loot_mult": 0.1
+					},
+					"fail": {
+						"contact_hurt": true,
+						"loot_mult": -0.3
+					}
+				}
+			]
 		}
 	],
 	"_source": "Obsidian rooftop-haven/04-수치설계 (2026-11-18). Edit numbers here; the notes are the design record."

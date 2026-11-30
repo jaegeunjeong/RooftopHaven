@@ -1,16 +1,15 @@
 class_name Expeditions
 extends RefCounted
 ## Sending survivors out (grey-box step 4). Owned by GameState.
-## A team leaves with gear picked automatically from the storeroom, their bars
+## A team leaves with the gear they wear (04-15) plus food, water, a bandage and
+## a torch packed from the storeroom; their bars
 ## keep dropping in real time, and when they come back the loot, injuries and
 ## trace are rolled. The player can call a team back at any time.
 
 signal changed
 signal returned(report: Dictionary)
 
-const TOOL_PRIORITY := ["crowbar", "iron_pipe", "hatchet"]
-const SURVIVAL_PRIORITY := ["canteen", "sleeping_bag"]
-const CLOTHING_PRIORITY := ["padded_workwear", "warm_coat"]
+const PACKED := ["bandage", "ration", "canned_food", "clean_water", "bottled_water", "torch", "can_lure"]
 
 var gs: Node
 var active: Array[Dictionary] = []
@@ -54,6 +53,10 @@ func max_teams() -> int:
 
 ## Why this survivor can't go right now ("" = can go).
 func member_blocker(s: Survivor) -> String:
+	if s.is_hero:
+		return "REASON_HERO_STAYS"
+	if s.amputated:
+		return "REASON_AMPUTATED"
 	if not s.is_active():
 		return "REASON_NOT_ACTIVE"
 	if not s.at_base:
@@ -117,20 +120,15 @@ func injury_chance(lid: String, members: Array, gear: Dictionary = {}) -> float:
 	return p
 
 
-## What the team would take: one tool, one survival item and one piece of
-## clothing each (best first), plus one ration and one bottle of water each.
+## What the team packs from the storeroom: a torch for night travel, a can lure,
+## one bandage, one ration and one bottle of water each. Worn gear comes on top
+## (see dispatch) and is not taken from the storeroom.
 func pick_gear(members: Array, lid: String = "") -> Dictionary:
 	var gear: Dictionary = {}
 	if lid != "" and gs.count("torch") > 0 and estimate_trip(lid, members, false)["night"] > 0.0:
 		gear["torch"] = 1
-	var rain: bool = gs.weather_today() == "rain"
-	var clothing: Array = (["poncho"] + CLOTHING_PRIORITY) if rain else CLOTHING_PRIORITY + ["poncho"]
-	for i in members.size():
-		for list: Array in [TOOL_PRIORITY, SURVIVAL_PRIORITY, clothing]:
-			for id: String in list:
-				if gs.count(id) - int(gear.get(id, 0)) > 0:
-					gear[id] = int(gear.get(id, 0)) + 1
-					break
+	if gs.count("can_lure") > 0:
+		gear["can_lure"] = 1
 	var n := members.size()
 	gear["bandage"] = min(gs.count("bandage"), 1)
 	var food_id: String = "ration" if gs.count("ration") > 0 else "canned_food"
@@ -193,11 +191,15 @@ func dispatch(lid: String, ids: Array) -> bool:
 	var members: Array[Survivor] = []
 	for sid: int in ids:
 		members.append(gs._survivor(sid))
-	var gear := pick_gear(members, lid)
-	for id: String in gear:
-		gs.take_item(id, int(gear[id]))
+	var packed := pick_gear(members, lid)
+	for id: String in packed:
+		gs.take_item(id, int(packed[id]))
+	var gear := packed.duplicate()
+	var worn: Dictionary = gs.gear.worn_counts(members)
+	for id: String in worn:
+		gear[id] = int(gear.get(id, 0)) + int(worn[id])
 	var e := {
-		"id": _next_id, "location": lid, "members": ids.duplicate(), "gear": gear,
+		"id": _next_id, "location": lid, "members": ids.duplicate(), "gear": gear, "packed": packed.keys(), "worn": worn,
 		"total": trip_minutes(lid, members), "elapsed": 0.0,
 		"recalled": false, "return_left": 0.0, "loot_fraction": 1.0,
 		"rain_wear_done": false, "log": [], "out_minutes": 0.0, "night_minutes": 0.0,
@@ -395,8 +397,18 @@ func _finish(e: Dictionary) -> void:
 				var c: Variant = rare.get("count", 1)
 				var n := rng.randi_range(int(c[0]), int(c[1])) if c is Array else int(c)
 				loot[rare["item"]] = int(loot.get(rare["item"], 0)) + n
-	# bag space: 8 slots of 5 per survivor
-	var cap := able.size() * int(rules().get("bag_slots", 8)) * int(rules().get("stack_in_bag", 5))
+	# job finds (mechanic parts, tailor cloth, farmer ingredients ...)
+	if frac >= 0.5:
+		for s in able:
+			var add: Dictionary = GameData.job(s.job).get("expedition", {}).get("loot_add", {})
+			for id: String in add:
+				loot[id] = int(loot.get(id, 0)) + int(add[id])
+	# bag space: 8 slots of 5 with a bag, 4 without
+	var slots := 0
+	for s in able:
+		var bag := s.gear_id("bag")
+		slots += int(GameData.item(bag).get("slots", rules().get("bag_slots", 8))) if bag != "" else int(GameData.config["gear"]["bagless_slots"])
+	var cap := slots * int(rules().get("stack_in_bag", 5))
 	var total := 0
 	for id: String in loot.keys():
 		var take: int = min(int(loot[id]), max(0, cap - total))
@@ -427,23 +439,29 @@ func _finish(e: Dictionary) -> void:
 			continue
 		gs.injure(s, kind)
 		report["injuries"].append({"id": s.id, "kind": kind})
-	# gear comes back (worn clothing loses a use; a poncho loses one more in the rain)
+	# packed leftovers go back to the storeroom; worn gear loses a use (a poncho one more in the rain)
 	var gear: Dictionary = e["gear"]
-	for id: String in gear:
-		var n := int(gear[id])
-		if n <= 0:
-			continue
-		gs.add_item(id, n)
-	for id: String in ["padded_workwear", "warm_coat"]:
-		if int(gear.get(id, 0)) > 0:
-			gs.wear(id)
+	for id: String in e.get("packed", []):
+		var n := int(gear.get(id, 0))
+		if n > 0:
+			gs.add_item(id, n)
+	var broken: Array[String] = []
+	for s in members:
+		gs.gear.wear_trip(s, broken)
 	if e["rain_wear_done"]:
-		gs.wear("poncho")
+		broken.append_array(gs.gear.wear_item(members, "poncho"))
 	if torch and night > 0.0:
 		gs.wear("torch")
 	var event_wear: Dictionary = e.get("wear", {})
 	for id: String in event_wear:
-		gs.wear(id, int(event_wear[id]))
+		broken.append_array(gs.gear.wear_item(members, id, int(event_wear[id])))
+	report["broken"] = broken
+	# someone found out there comes home with the team
+	var rc := float(loc.get("recruit", 0.0)) * frac
+	if rc > 0.0 and rng.randf() < rc:
+		var nj: Survivor = gs.join()
+		if nj:
+			report["joined"] = [nj.id]
 	report["radio"] = e["log"].duplicate()
 	for s in members:
 		s.carried_food = 0

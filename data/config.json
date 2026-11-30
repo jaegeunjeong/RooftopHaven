@@ -11,8 +11,9 @@
 		"stats": 80,
 		"survivors": [
 			{
-				"name": "NAME_DOYUN",
-				"job": "mechanic"
+				"name": "",
+				"job": "crafter",
+				"hero": true
 			},
 			{
 				"name": "NAME_HARIN",
@@ -21,11 +22,18 @@
 			{
 				"name": "NAME_SEOYEON",
 				"job": "nurse"
+			},
+			{
+				"name": "NAME_MINJUN",
+				"job": "civilian"
 			}
 		],
+		"equip": {
+			"cloth_bag": 3
+		},
 		"inventory": {
-			"canned_food": 8,
-			"bottled_water": 8,
+			"canned_food": 12,
+			"bottled_water": 12,
 			"dirty_water": 4,
 			"scrap": 6,
 			"wood": 6,
@@ -33,6 +41,383 @@
 			"plastic": 3,
 			"fuel": 3,
 			"cloth_bag": 3
+		},
+		"hero_names": [
+			"HERO_NAME_1",
+			"HERO_NAME_2",
+			"HERO_NAME_3",
+			"HERO_NAME_4",
+			"HERO_NAME_5",
+			"HERO_NAME_6"
+		]
+	},
+	"hero": {
+		"build_setup_minutes": 30,
+		"build_help_mult": 1.5,
+		"companion_build_mult": 0.7,
+		"life_craft_mult": 0.667,
+		"delegate_mult": 0.8,
+		"raid_victim_mult_with_2_guards": 0.5
+	},
+	"gear": {
+		"slots": [
+			"weapon",
+			"clothing",
+			"bag",
+			"tool"
+		],
+		"bag_extra_slot": "tool2",
+		"wear_per_trip": 1,
+		"broken_warn_at": 2,
+		"bagless_slots": 4,
+		"repair": {
+			"cost_mult": 0.5,
+			"time_mult": 0.5,
+			"max_loss": 0.2,
+			"max_repairs": 3
+		}
+	},
+	"collapse": {
+		"revive_health": 30,
+		"revive_health_infirmary": 40,
+		"max_health_loss": 20,
+		"die_if_max_below": 40,
+		"infirmary_golden_mult": 1.5,
+		"doctor_hero_golden_mult": 2.0,
+		"causes": {
+			"weak": {
+				"hours": 8,
+				"options": [
+					{
+						"who": "nurse",
+						"items": {
+							"water": 2,
+							"food": 1
+						}
+					},
+					{
+						"who": "cook",
+						"items": {
+							"ingredients": 1,
+							"water": 1
+						}
+					},
+					{
+						"who": "any",
+						"items": {
+							"water": 2,
+							"food": 1
+						}
+					}
+				]
+			},
+			"bleed": {
+				"hours": 4,
+				"options": [
+					{
+						"who": "nurse",
+						"items": {
+							"bandage": 2,
+							"disinfectant": 1
+						}
+					},
+					{
+						"who": "doctor",
+						"items": {
+							"bandage": 2
+						}
+					},
+					{
+						"who": "police",
+						"items": {
+							"bandage": 2
+						},
+						"once": true
+					}
+				]
+			},
+			"infection": {
+				"hours": 6,
+				"options": [
+					{
+						"who": "nurse",
+						"items": {
+							"antibiotics": 1
+						}
+					},
+					{
+						"who": "doctor",
+						"items": {
+							"disinfectant": 3
+						}
+					},
+					{
+						"who": "any",
+						"items": {
+							"antibiotics": 1,
+							"disinfectant": 1
+						},
+						"chance": 0.5
+					}
+				]
+			},
+			"cold": {
+				"hours": 6,
+				"needs_fire": true,
+				"options": [
+					{
+						"who": "nurse",
+						"items": {
+							"warm": 1,
+							"water": 1
+						}
+					},
+					{
+						"who": "civilian",
+						"items": {}
+					},
+					{
+						"who": "any",
+						"items": {
+							"warm": 1,
+							"water": 1
+						}
+					}
+				]
+			},
+			"poison": {
+				"hours": 6,
+				"options": [
+					{
+						"who": "nurse",
+						"items": {
+							"charcoal": 2,
+							"clean_water": 2
+						}
+					},
+					{
+						"who": "farmer",
+						"items": {
+							"ingredients": 2
+						}
+					}
+				]
+			},
+			"crush": {
+				"hours": 3,
+				"free": {
+					"mechanic_minutes": 30,
+					"two_people_minutes": 120,
+					"tool": "crowbar"
+				},
+				"then": "bleed"
+			}
+		},
+		"groups": {
+			"water": [
+				"clean_water",
+				"bottled_water"
+			],
+			"food": [
+				"heated_can",
+				"veggie_soup",
+				"meat_skewer",
+				"canned_food",
+				"ration",
+				"jerky"
+			],
+			"warm": [
+				"warm_coat",
+				"sleeping_bag"
+			]
+		},
+		"hero_whos": [
+			"nurse",
+			"doctor"
+		],
+		"bite": {
+			"chance": 0.2,
+			"hours": 48,
+			"turned_strength": 2,
+			"amputate": {
+				"who": "nurse",
+				"items": {
+					"splint": 1,
+					"bandage": 2,
+					"disinfectant": 1
+				}
+			},
+			"amputated_work_mult": 0.7
+		},
+		"breach_crush_chance": 0.25,
+		"upset_health_per_hour": -0.5
+	},
+	"recruit": {
+		"max_people": 6,
+		"visitor_from_day": 3,
+		"visitor_chance": 0.06,
+		"start_stats": 40,
+		"hurt_chance": 0.3,
+		"civilian_share": 0.2,
+		"unseen_job_weight": 2.0,
+		"mid_from_day": 4,
+		"jobs": {
+			"mechanic": 1,
+			"tailor": 1,
+			"cook": 1,
+			"farmer": 1,
+			"doctor": 1,
+			"electrician": 1,
+			"police": 1
+		},
+		"mid_jobs": [
+			"doctor",
+			"electrician"
+		],
+		"names": [
+			"NAME_JIHO",
+			"NAME_MIRAE",
+			"NAME_GEONU",
+			"NAME_HYEJIN",
+			"NAME_SEUNGMIN",
+			"NAME_ARA",
+			"NAME_JUNSEO",
+			"NAME_BORA",
+			"NAME_DOYUN"
+		]
+	},
+	"alone": {
+		"hours": [
+			8,
+			16
+		],
+		"per_day": 1,
+		"morale_per_day": -3,
+		"success_morale": 5,
+		"contacts_per_day": [
+			2,
+			3
+		],
+		"join_trust": 60,
+		"trust": {
+			"start": 0,
+			"success": 20,
+			"share_many": 20,
+			"share_few": -20,
+			"broken_promise": -30,
+			"no_answer": -5,
+			"hurt": -10
+		},
+		"share": {
+			"many": 0.3,
+			"half": 0.5,
+			"few": 0.8
+		},
+		"few_vanish": 0.2,
+		"midway_loss": 0.2,
+		"base_trace": 3,
+		"base_join_bonus": 20,
+		"lend_bonus": 20,
+		"lend_lost": 0.3,
+		"many_event_bonus": 10,
+		"risky_locations": [
+			"hardware_store"
+		],
+		"contacts": [
+			{
+				"id": "scavenger",
+				"name": "CONTACT_SCAVENGER",
+				"loot": 1.0,
+				"joins": "civilian",
+				"info": "CONTACT_SCAVENGER_INFO"
+			},
+			{
+				"id": "soldier",
+				"name": "CONTACT_SOLDIER",
+				"loot": 1.0,
+				"injury_mult": 0.7,
+				"joins": "police",
+				"prepay": [
+					{
+						"bandage": 2
+					},
+					{
+						"disinfectant": 1
+					}
+				],
+				"info": "CONTACT_SOLDIER_INFO"
+			},
+			{
+				"id": "kids",
+				"name": "CONTACT_KIDS",
+				"loot": 0.7,
+				"trust_gain": 30,
+				"joins": "civilian",
+				"joins_count": 2,
+				"info": "CONTACT_KIDS_INFO"
+			},
+			{
+				"id": "trader",
+				"name": "CONTACT_TRADER",
+				"trade": true,
+				"info": "CONTACT_TRADER_INFO",
+				"offers": [
+					{
+						"give": {
+							"canned_food": 3
+						},
+						"get": {
+							"parts": 2
+						}
+					},
+					{
+						"give": {
+							"cloth": 3
+						},
+						"get": {
+							"scrap": 2
+						}
+					},
+					{
+						"give": {
+							"scrap": 3
+						},
+						"get": {
+							"rope": 2
+						}
+					},
+					{
+						"give": {
+							"wood": 3
+						},
+						"get": {
+							"bottled_water": 2
+						}
+					},
+					{
+						"give": {
+							"plastic": 3
+						},
+						"get": {
+							"chemicals": 2
+						}
+					}
+				]
+			},
+			{
+				"id": "shady",
+				"name": "CONTACT_SHADY",
+				"loot": 1.5,
+				"extra_rare": 1,
+				"spy": 0.25,
+				"share_fixed": 0.7,
+				"joins": "random",
+				"info": "CONTACT_SHADY_INFO"
+			}
+		],
+		"spy": {
+			"raider_days_earlier": 2,
+			"raider_strength": 2
 		}
 	},
 	"stats": {
@@ -134,6 +519,18 @@
 		},
 		"accident_chance": 0.01,
 		"accident_chance_tired": 0.05
+	},
+	"categories": {
+		"tools": "CAT_TOOLS",
+		"survival": "CAT_SURVIVAL",
+		"clothing": "CAT_CLOTHING",
+		"food": "CAT_FOOD",
+		"medical": "CAT_MEDICAL",
+		"material": "CAT_MATERIAL",
+		"power": "CAT_POWER",
+		"smoked": "CAT_SMOKED",
+		"repair": "CAT_REPAIR",
+		"salvage": "CAT_SALVAGE"
 	},
 	"_source": "Obsidian rooftop-haven/04-수치설계 (2026-11-18). Edit numbers here; the notes are the design record."
 }

@@ -37,7 +37,10 @@ var morale: float = 60.0
 var morale_zero_minutes: int = 0
 var trace: float = 0.0
 var weather_by_day: Dictionary = {}     # day -> "clear" / "rain"
-var revives_used: Dictionary = {}       # nurse survivor id -> true
+var revive_once: Dictionary = {}        # rescue options that work once a run (job -> true)
+var turned_bonus: int = 0               # a bitten survivor turned: infected stronger tonight
+var delegation: Dictionary = {}         # craft category -> false when the player keeps it for the crafter
+var hero_name: String = ""
 var foods_today: Dictionary = {}
 var foods_yesterday: Dictionary = {}
 var deaths: int = 0
@@ -48,6 +51,9 @@ var result: StringName = &""
 var expeditions: Expeditions
 var raids: Raids
 var radio: Radio
+var gear: Gear
+var care: Care
+var contacts: Contacts
 
 var _rng := RandomNumberGenerator.new()
 var _warned: Dictionary = {}
@@ -57,9 +63,13 @@ func _init() -> void:
 	expeditions = Expeditions.new(self)
 	raids = Raids.new(self)
 	radio = Radio.new(self)
+	gear = Gear.new(self)
+	care = Care.new(self)
+	contacts = Contacts.new(self)
 	radio.asked.connect(func(p: Dictionary) -> void: radio_asked.emit(p))
 	radio.answered.connect(func(r: Dictionary) -> void: radio_answered.emit(r))
 	expeditions.returned.connect(func(r: Dictionary) -> void: expedition_returned.emit(r))
+	contacts.returned.connect(func(r: Dictionary) -> void: expedition_returned.emit(r))
 	raids.resolved.connect(func(r: Dictionary) -> void: raid_resolved.emit(r))
 	raids.changed.connect(func() -> void: night_changed.emit())
 	raids.warning.connect(func(i: Dictionary) -> void: raid_warning.emit(i))
@@ -79,18 +89,24 @@ func _ready() -> void:
 
 
 ## Start a fresh run from config.json. `seed_value` 0 means random.
-func new_run(seed_value: int = 0) -> void:
+## `name` is the crafter's name for this run ("" = pick one at random).
+func new_run(seed_value: int = 0, name: String = "") -> void:
 	if seed_value == 0:
 		_rng.randomize()
 	else:
 		_rng.seed = seed_value
 	var cfg: Dictionary = GameData.config
 	var start: Dictionary = cfg["start"]
+	hero_name = name.strip_edges()
+	if hero_name == "":
+		hero_name = random_hero_name()
 	survivors.clear()
-	var next_id := 1
 	for s: Dictionary in start["survivors"]:
-		survivors.append(Survivor.new(next_id, s.get("name", ""), s["job"], float(start["stats"])))
-		next_id += 1
+		var hero: bool = s.get("hero", false)
+		var stat := float(start["stats"]) + float(GameData.job(s["job"]).get("start_bonus", 0))
+		var sv := Survivor.new(survivors.size() + 1, hero_name if hero else String(s.get("name", "")), s["job"], stat)
+		sv.is_hero = hero
+		survivors.append(sv)
 	inventory = {}
 	for k: String in start["inventory"]:
 		inventory[k] = int(start["inventory"][k])
@@ -111,7 +127,9 @@ func new_run(seed_value: int = 0) -> void:
 	morale = float(cfg["morale"]["start"])
 	morale_zero_minutes = 0
 	trace = 0.0
-	revives_used.clear()
+	revive_once.clear()
+	turned_bonus = 0
+	delegation.clear()
 	foods_today.clear()
 	foods_yesterday.clear()
 	deaths = 0
@@ -122,7 +140,17 @@ func new_run(seed_value: int = 0) -> void:
 	expeditions.reset()
 	raids.reset()
 	radio.reset()
+	contacts.reset()
 	_make_weather()
+	# companions start with what's listed under start.equip (the cloth bags)
+	var equip: Dictionary = start.get("equip", {})
+	for id: String in equip:
+		var left := int(equip[id])
+		for sv in survivors:
+			if left <= 0:
+				break
+			if not sv.is_hero and gear.equip(sv, Gear.slot_of_item(id), id):
+				left -= 1
 	survivors_changed.emit()
 	inventory_changed.emit()
 	morale_changed.emit(morale)
@@ -131,6 +159,31 @@ func new_run(seed_value: int = 0) -> void:
 
 
 # ------------------------------------------------------------------ queries
+
+func random_hero_name() -> String:
+	var names: Array = GameData.config["start"].get("hero_names", [])
+	if names.is_empty():
+		return "Crafter"
+	return tr(String(names[_rng.randi_range(0, names.size() - 1)]))
+
+
+func hero() -> Survivor:
+	for s in survivors:
+		if s.is_hero:
+			return s
+	return null
+
+
+## Nobody but the crafter left alive (04-15 혼자 남음).
+func is_alone() -> bool:
+	var h := hero()
+	if h == null or not h.is_alive():
+		return false
+	for s in survivors:
+		if s != h and s.is_alive():
+			return false
+	return true
+
 
 func count(item_id: String) -> int:
 	return int(inventory.get(item_id, 0))
@@ -391,7 +444,71 @@ func cancel_task(index: int) -> void:
 func task_name(t: Dictionary) -> String:
 	if t["kind"] == "build":
 		return GameData.display_name(GameData.facility(t["id"]))
+	if t["kind"] == "repair":
+		return tr("TASK_REPAIR").format({"item": GameData.display_name(GameData.item(t["id"]))})
 	return GameData.display_name(GameData.recipes[t["id"]])
+
+
+## Craft category of a task ("" for builds). Repairs count as "repair".
+func task_category(t: Dictionary) -> String:
+	if t["kind"] == "repair":
+		return "repair"
+	if t["kind"] == "craft":
+		return String(GameData.recipes[t["id"]].get("category", ""))
+	return ""
+
+
+func is_delegated(category: String) -> bool:
+	return bool(delegation.get(category, true))
+
+
+func set_delegated(category: String, on: bool) -> void:
+	delegation[category] = on
+	for t in tasks:
+		var w := _survivor(int(t["worker"]))
+		if w and not w.is_hero and task_category(t) == category and not on:
+			_release_worker(t)
+	queue_changed.emit()
+
+
+## Categories a companion at the base could take over right now: category -> [survivor].
+func delegates_present() -> Dictionary:
+	var out: Dictionary = {}
+	for s in survivors:
+		if s.is_hero or not s.is_active() or not s.at_base:
+			continue
+		for c: String in GameData.job(s.job).get("delegates", []):
+			if not out.has(c):
+				out[c] = []
+			out[c].append(s)
+	return out
+
+
+## How fast this survivor would do this task (0 = not theirs to do). 04-15 rules:
+## the crafter does everything; a companion only does life items (slower unless
+## it's their trade), what has been handed over to their job, or the rest of a
+## build once the crafter has set it up.
+func task_mult(s: Survivor, t: Dictionary) -> float:
+	var hc: Dictionary = GameData.config["hero"]
+	if s.is_hero:
+		return 1.0
+	if s.amputated and t["kind"] != "craft":
+		return 0.0
+	if t["kind"] == "build":
+		return float(hc["companion_build_mult"]) if float(t["done"]) >= float(hc["build_setup_minutes"]) else 0.0
+	var job: Dictionary = GameData.job(s.job)
+	var cat := task_category(t)
+	if t["kind"] == "repair":
+		return float(job.get("delegate_mult", hc["delegate_mult"])) if job.get("delegates", []).has("repair") and is_delegated("repair") else 0.0
+	var rec: Dictionary = GameData.recipes[t["id"]]
+	if not rec.get("hero_only", false) and is_delegated(cat):
+		var tags: Array = [cat] + Array(rec.get("tags", []))
+		for d: String in job.get("delegates", []):
+			if tags.has(d):
+				return float(job.get("delegate_mult", hc["delegate_mult"]))
+	if rec.get("life", false):
+		return 1.0 if rec.get("life_jobs", []).has(s.job) else float(hc["life_craft_mult"])
+	return 0.0
 
 
 func task_of(s: Survivor) -> Dictionary:
@@ -422,27 +539,35 @@ func _can_work(s: Survivor) -> bool:
 		night = false  # working by the light
 	return s.is_active() and s.at_base and not night and s.forced_sleep_minutes <= 0 \
 			and s.stamina >= float(auto["sleep_if_stamina_below"]) \
-			and s.health >= float(GameData.config["stats"]["bands"]["caution"]) \
+			and s.health >= min(float(GameData.config["stats"]["bands"]["caution"]), s.max_health * 0.5) \
 			and s.activity != Survivor.Activity.EXPEDITION
 
 
-## Give waiting tasks to free survivors (mechanic first), stop work at night.
+## Give waiting tasks to free hands, stop work at night. Life items and handed-over
+## work go to companions first so the crafter stays free for the rest.
 func _assign_work() -> void:
 	var changed := false
 	for t in tasks:
 		var w := _survivor(int(t["worker"]))
-		if w and not _can_work(w):
+		if w and (not _can_work(w) or task_mult(w, t) <= 0.0):
 			_release_worker(t)
 			changed = true
 	for t in tasks:
 		if int(t["worker"]) != 0:
 			continue
 		var best: Survivor = null
+		var best_score := 0.0
 		for s in survivors:
 			if not _can_work(s) or not task_of(s).is_empty():
 				continue
-			if best == null or (s.job == "mechanic" and best.job != "mechanic"):
+			var m := task_mult(s, t)
+			if m <= 0.0:
+				continue
+			# companions first for their own kind of work; the crafter first for builds
+			var score := m + (0.5 if not s.is_hero and t["kind"] != "build" else 0.0) + (0.5 if s.is_hero and t["kind"] == "build" else 0.0)
+			if best == null or score > best_score:
 				best = s
+				best_score = score
 		if best:
 			t["worker"] = best.id
 			best.activity = Survivor.Activity.WORK
@@ -451,10 +576,21 @@ func _assign_work() -> void:
 		queue_changed.emit()
 
 
+## Idle companions at the base lend a hand on the crafter's build (x1.5).
+func _build_helpers() -> int:
+	var n := 0
+	for s in survivors:
+		if s.is_hero or not _can_work(s) or not task_of(s).is_empty() or s.guard and _on_watch(GameClock.hour):
+			continue
+		if s.activity == Survivor.Activity.REST:
+			n += 1
+	return n
+
+
 func _work_speed(s: Survivor) -> float:
 	var speed := 1.0
-	var jm := float(GameData.job(s.job).get("build_time_mult", 1.0))
-	speed /= jm
+	if s.amputated:
+		speed *= float(GameData.config["collapse"]["bite"]["amputated_work_mult"])
 	var mc: Dictionary = GameData.config["morale"]
 	if morale >= float(mc["high"]):
 		speed *= float(mc["high_work_mult"])
@@ -475,11 +611,16 @@ func _work_speed(s: Survivor) -> float:
 
 func _progress_work() -> void:
 	var finished: Array[Dictionary] = []
+	var helpers := _build_helpers()
 	for t in tasks:
 		var w := _survivor(int(t["worker"]))
 		if w == null:
 			continue
-		t["done"] = float(t["done"]) + _work_speed(w)
+		var m := task_mult(w, t)
+		if w.is_hero and t["kind"] == "build" and helpers > 0 and float(t["done"]) >= float(GameData.config["hero"]["build_setup_minutes"]):
+			m *= float(GameData.config["hero"]["build_help_mult"])
+			helpers -= 1
+		t["done"] = float(t["done"]) + _work_speed(w) * m
 		if float(t["done"]) >= float(t["total"]):
 			finished.append(t)
 	for t in finished:
@@ -492,7 +633,9 @@ func _finish_task(t: Dictionary) -> void:
 	var worker := _survivor(int(t["worker"]))
 	_release_worker(t)
 	tasks.erase(t)
-	if t["kind"] == "build":
+	if t["kind"] == "repair":
+		gear.finish_repair(t, worker)
+	elif t["kind"] == "build":
 		var fid: String = t["id"]
 		built[fid] = int(built.get(fid, 0)) + 1
 		raids.on_built(fid)
@@ -576,7 +719,8 @@ func advance_minute() -> void:
 	_assign_work()
 	for s in survivors:
 		if s.life == Survivor.Life.COLLAPSED:
-			_tick_collapsed(s)
+			care.tick_collapsed(s)
+			care.tick_bite(s)
 			continue
 		if not s.is_active():
 			continue
@@ -608,6 +752,8 @@ func advance_minute() -> void:
 		if s.upset_minutes > 0:
 			water_loss += float(GameData.injuries["upset"]["extra_water_per_hour"]) / MIN_PER_HOUR
 			s.upset_minutes -= 1
+			s.health += float(GameData.config["collapse"]["upset_health_per_hour"]) / MIN_PER_HOUR
+			s.harm = "poison"
 		s.food = max(0.0, s.food - food_loss)
 		s.water = max(0.0, s.water - water_loss)
 		s.stamina = max(0.0, s.stamina - stamina_loss)
@@ -640,18 +786,22 @@ func advance_minute() -> void:
 		if damage > 0.0:
 			s.health -= damage / MIN_PER_HOUR
 			s.cause_of_death = "CAUSE_STARVATION"
+			s.harm = "weak"
 			_warn("WARN_STARVING", s)
 		else:
 			var heal: Dictionary = stats["natural_heal"]
 			var resting := s.activity == Survivor.Activity.REST or s.activity == Survivor.Activity.SLEEP
 			if resting and s.injury == "" and s.food >= float(heal["needs_food"]) and s.water >= float(heal["needs_water"]):
-				s.health = min(100.0, s.health + float(heal["per_hour"]) / MIN_PER_HOUR)
+				s.health = min(s.max_health, s.health + float(heal["per_hour"]) / MIN_PER_HOUR)
 		_tick_injury(s)
-		if s.health <= 0.0:
+		care.tick_bite(s)
+		s.health = min(s.health, s.max_health)
+		if s.health <= 0.0 and s.life == Survivor.Life.OK:
 			s.health = 0.0
 			_collapse(s)
 	_progress_work()
 	expeditions.tick()
+	contacts.tick()
 	radio.tick()
 	if GameClock.hour == int(GameData.night.get("raid_check_hour", 22)) and GameClock.minute == 0:
 		_light_up()
@@ -747,7 +897,7 @@ func injure(s: Survivor, kind: String) -> void:
 
 func _nurse_at_base() -> bool:
 	for n in survivors:
-		if n.job == "nurse" and n.is_active() and n.at_base:
+		if (n.job == "nurse" or n.job == "doctor") and n.is_active() and n.at_base:
 			return true
 	return false
 
@@ -761,7 +911,7 @@ func _treat(s: Survivor) -> void:
 		"light":
 			if take_item("bandage"):
 				s.injury = ""
-				s.health = min(100.0, s.health + float(GameData.item("bandage").get("health", 15)) * heal_mult)
+				s.health = min(s.max_health, s.health + float(GameData.item("bandage").get("health", 15)) * heal_mult)
 				_warn("WARN_TREATED", s, {"item": GameData.display_name(GameData.item("bandage"))})
 		"serious":
 			if not s.splinted and take_item("splint"):
@@ -803,12 +953,14 @@ func _tick_injury(s: Survivor) -> void:
 			else:
 				s.health += float(r["health_per_hour"]) / MIN_PER_HOUR
 				s.cause_of_death = "CAUSE_INJURY"
+				s.harm = "bleed"
 				if s.injury_minutes == int(float(r["infection_after_hours"]) * MIN_PER_HOUR) and _rng.randf() < float(r["infection_chance"]):
 					_set_infected(s)
 		"infected":
 			var f: Dictionary = inj["infected"]
 			s.health += float(f["health_per_hour"]) / MIN_PER_HOUR
 			s.cause_of_death = "CAUSE_INFECTION"
+			s.harm = "infection"
 			if s.disinfect_doses == 0 and s.injury_minutes >= int(float(f["collapse_after_days"]) * 1440.0):
 				s.health = 0.0
 
@@ -833,45 +985,80 @@ func set_guard(s: Survivor, on: bool) -> void:
 
 # ------------------------------------------------------------------ collapse & death
 
+## Collapse and rescue live in Care (src/survivor/care.gd).
 func _collapse(s: Survivor) -> void:
-	if s.life != Survivor.Life.OK:
-		return
-	s.life = Survivor.Life.COLLAPSED
-	s.collapsed_minutes = 0
-	_warn("WARN_COLLAPSED", s)
-	_try_revive(s)
+	care.collapse(s)
 
 
 func _try_revive(s: Survivor) -> void:
-	if not s.at_base:
-		return
-	var nurse_job: Dictionary = GameData.job("nurse")
-	for n in survivors:
-		if n == s or not n.is_active() or not n.at_base or n.job != "nurse":
-			continue
-		if revives_used.get(n.id, false):
-			continue
-		revives_used[n.id] = true
-		s.life = Survivor.Life.OK
-		s.health = float(GameData.config["stats"]["collapse"]["revive_health"])
-		s.collapsed_minutes = 0
-		_warn("WARN_REVIVED", s)
-		return
-	if nurse_job.is_empty():
-		return
+	care.try_revive(s)
 
 
-func _tick_collapsed(s: Survivor) -> void:
-	s.collapsed_minutes += 1
-	_try_revive(s)
-	if s.life != Survivor.Life.COLLAPSED:
-		return
-	var limit := float(GameData.config["stats"]["collapse"]["death_after_hours"]) * MIN_PER_HOUR
-	if s.collapsed_minutes >= int(limit):
-		s.life = Survivor.Life.DEAD
-		deaths += 1
-		change_morale(float(GameData.config["morale"]["daily"]["death"]))
-		survivor_died.emit(s)
+# ------------------------------------------------------------------ new people
+
+## A new survivor joins (expedition rescue, a visitor, or a radio contact).
+func join(job_id: String = "", hurt: bool = false) -> Survivor:
+	var rc: Dictionary = GameData.config["recruit"]
+	var alive := 0
+	for s in survivors:
+		if s.is_alive():
+			alive += 1
+	if alive >= int(rc["max_people"]):
+		return null
+	if job_id == "" or job_id == "random":
+		job_id = _roll_job()
+	var names: Array = rc["names"]
+	var used: Dictionary = {}
+	for s in survivors:
+		used[s.name_key] = true
+	var name_key := String(names[_rng.randi_range(0, names.size() - 1)])
+	for n: String in names:
+		if not used.has(n):
+			name_key = n
+			break
+	var stat := float(rc["start_stats"]) + float(GameData.job(job_id).get("start_bonus", 0))
+	var sv := Survivor.new(_next_survivor_id(), name_key, job_id, stat)
+	sv.joined_day = GameClock.day
+	survivors.append(sv)
+	if hurt or _rng.randf() < float(rc["hurt_chance"]):
+		sv.injury = "light"
+		_treat(sv)
+	joined += 1
+	_warn("WARN_JOINED", sv, {"job": GameData.display_name(GameData.job(job_id))})
+	survivors_changed.emit()
+	return sv
+
+
+func _next_survivor_id() -> int:
+	var m := 0
+	for s in survivors:
+		m = max(m, s.id)
+	return m + 1
+
+
+## Jobs not yet at the base are twice as likely; civilians 20%; doctor and electrician from mid game.
+func _roll_job() -> String:
+	var rc: Dictionary = GameData.config["recruit"]
+	if _rng.randf() < float(rc["civilian_share"]):
+		return "civilian"
+	var have: Dictionary = {}
+	for s in survivors:
+		if s.is_alive():
+			have[s.job] = true
+	var weights: Dictionary = {}
+	var total := 0.0
+	for j: String in rc["jobs"]:
+		if rc["mid_jobs"].has(j) and GameClock.day < int(rc["mid_from_day"]):
+			continue
+		var w := float(rc["jobs"][j]) * (1.0 if have.has(j) else float(rc["unseen_job_weight"]))
+		weights[j] = w
+		total += w
+	var roll := _rng.randf() * total
+	for j: String in weights:
+		roll -= float(weights[j])
+		if roll <= 0.0:
+			return j
+	return "civilian"
 
 
 # ------------------------------------------------------------------ morale, days, end of run
@@ -943,16 +1130,31 @@ func morning() -> void:
 		var dr: Dictionary = eff.get("daily_random", {})
 		for id: String in dr:
 			for k in int(built[fid]):
-				add_item(id, _rng.randi_range(int(dr[id][0]), int(dr[id][1])))
+				add_item(id, _rng.randi_range(int(dr[id][0]), int(dr[id][1])) + _job_bonus("rat_trap_add"))
 		trace += float(eff.get("daily_trace", 0)) * int(built[fid])
-	# morale zero: someone may leave
+	turned_bonus = 0
+	# a visitor at the door (from day 3)
+	var rc: Dictionary = cfg["recruit"]
+	if day >= int(rc["visitor_from_day"]) and not is_alone() and _rng.randf() < float(rc["visitor_chance"]):
+		join()
+	contacts.morning()
+	# morale zero: someone may leave (never the crafter: that is the base falling apart)
 	if morale <= 0.0 and _rng.randf() < float(cfg["morale"]["zero_leave_chance"]):
-		var here := living().filter(func(x: Survivor) -> bool: return x.is_active())
+		var here := living().filter(func(x: Survivor) -> bool: return x.is_active() and not x.is_hero)
 		if not here.is_empty():
 			var gone: Survivor = here[_rng.randi_range(0, here.size() - 1)]
 			gone.life = Survivor.Life.LEFT
 			_warn("WARN_LEFT", gone)
 	inventory_changed.emit()
+
+
+## Sum of a job field over active companions at the base (e.g. the farmer's extra rat).
+func _job_bonus(field: String) -> int:
+	var n := 0
+	for s in survivors:
+		if s.is_active() and s.at_base:
+			n += int(GameData.job(s.job).get(field, 0))
+	return n
 
 
 func _check_end() -> void:

@@ -28,14 +28,18 @@ src/
   autoload/game_clock.gd   실시간 게임 시계 (일시정지 없음, 배속 변수만 있음)
   autoload/game_data.gd    data/*.json을 읽고 서로 맞는지 검사 (GameData)
   autoload/game_state.gd   한 판의 상태: 생존자, 창고, 사기, 흔적, 날씨, 승패 (GameState)
-  survivor/survivor.gd     생존자 한 명 (막대 4개와 상태)
-  expedition/expeditions.gd 원정: 팀·장비, 진행, 귀환 지시, 수확·부상 판정
+  survivor/survivor.gd     생존자 한 명 (막대 4개와 상태, 장비 칸, 최대 건강)
+  survivor/gear.gd         동료 장비 칸: 끼우기·빼기, 원정마다 닳기, 수리 (Gear)
+  survivor/care.gd         쓰러짐 원인 6가지, 골든 타임, 직업별 살리기, 후유증, 물림 (Care)
+  expedition/expeditions.gd 원정: 팀·장비, 진행, 귀환 지시, 수확·부상 판정, 생존자 구조
   expedition/radio.gd      무전 사건: 6일째부터, 5초 응답, 성공 확률, 결과 적용
+  expedition/contacts.gd   혼자 남은 주인공의 무전 원정: 상대 5종, 조건, 믿음과 합류 (Contacts)
   night/raids.gd           밤 습격: 흔적에 따른 확률, 경비, 방어력 비교, 결과
   main/main.tscn, main.gd  시작 장면 (회색 박스 프로토타입 화면)
 tests/                     헤드리스 검사 (tests/test_runner.tscn)
 demo/mood/                 3단계 분위기 데모 (게임과 별개, 아래 참고)
 tools/mockup/              시안 그림을 데모 재료로 뽑는 스크립트
+tools/data-gen/            data/*.json과 번역 CSV를 만드는 스크립트 (숫자는 여기서 고친다)
 assets/                    sprites, tiles, ui, fonts, audio (sfx, music)
 data/                      게임 숫자 전부 (재료, 시설, 레시피, 장소, 사건, 생존 수치, 밤, 점수)
 localization/              번역 CSV (keys, en, ko)
@@ -55,12 +59,12 @@ docs/                      기술 메모
 
 | 파일 | 내용 |
 | --- | --- |
-| `config.json` | 프로토타입 길이(10일), 시작 생존자·자원, 생존 수치 감소량, 자동 행동, 사기, 건설 시간 |
+| `config.json` | 프로토타입 길이(10일), 시작 생존자·자원, 생존 수치 감소량, 자동 행동, 사기, 건설 시간, 주인공 규칙, 장비, 쓰러짐·살리기, 영입, 무전 원정 |
 | `items.json` | 재료, 음식, 물, 도구, 의류, 의료품 |
 | `facilities.json` | 시설 19개 (초반 13개 + 6일째부터 쓸 중반 6개, 작업대 Lv2는 철물점 설계도 필요) |
 | `recipes.json` | 프로토타입 레시피 10개 + 보조 레시피 18개 (잔해 해체, 횃불, 가시 함정, 철판, 훈제 육포 포함) |
 | `locations.json` | 원정 규칙(밤 보정 포함)과 장소 3곳 (편의점, 의류 상가, 6일째부터 철물점) |
-| `events.json` | 무전 사건 규칙과 사건 3개 (감염체 무리, 숨은 창고, 날씨 급변) |
+| `events.json` | 무전 사건 규칙과 사건 3개 (감염체 무리, 숨은 창고, 날씨 급변) + 혼자 남음 전용 5개 |
 | `jobs.json`, `injuries.json`, `night.json`, `weather.json`, `score.json` | 직업, 부상, 밤 습격과 흔적, 날씨, 점수 |
 
 실행할 때 `GameData`가 모든 파일을 읽고, 없는 아이템이나 시설을 가리키는 곳이 있으면 오류로 알려 준다.
@@ -71,7 +75,9 @@ docs/                      기술 메모
 godot --headless --path . res://tests/test_runner.tscn
 ```
 
-데이터, 생존 수치, 짓기·제작, 원정, 부상, 밤 습격을 검사하고, 간단한 자동 플레이어로 10일 판을 20번 돌린 뒤 `TESTS: PASS`를 출력한다.
+데이터, 생존 수치, 짓기·제작, 원정, 부상, 밤 습격, 주인공 규칙(작업, 장비, 쓰러짐·살리기, 물림, 영입·맡기기, 혼자 남음)을 검사하고, 자동 플레이어 둘(신경 쓰는 쪽, 대충 하는 쪽)로 10일 판을 30번씩 돌린 뒤 `TESTS: PASS`를 출력한다.
+
+데이터를 바꿀 때는 `python3 tools/data-gen/make_data.py data localization/translations.csv`로 JSON과 번역을 함께 다시 만든다.
 
 ## 디버그 배속
 
@@ -112,3 +118,11 @@ godot --headless --path . res://tests/test_runner.tscn
   - 밤에는 거리에 감염체가 돌아다니고 불타는 차가 거리를 비춤
   - 재료: `python3 tools/mockup/scene_b_export.py demo/mood/art_b`
 - 게임 기준 (2026-11-22): 주인공 한 명이 제작을 모두 하고, 동료는 원정·경비·생활 용품만 맡는다. 규칙은 Obsidian `04-수치설계/04-15 주인공과 동료`, 시뮬레이션은 `tools/balance-sim/hero.py`
+- [x] 3.0 주인공 기준을 회색 박스 게임에 넣음 (2026-11-30)
+  - 판 시작 때 주인공 이름 고르기. 주인공(★ 기술자)은 원정에 안 가고 제작을 모두 한다. 동료는 생활 용품(초반 음식, 끓인 빗물, 붕대, 횃불, 잔해 해체)만 1.5배 시간에 만든다
+  - 건설: 주인공이 30분 자리 잡기, 쉬는 동료가 있으면 1.5배. 그 뒤로는 동료끼리도 0.7배로 짓는다
+  - 동료 장비 칸 (무기·옷·가방·도구, 가방이 있으면 도구2). 원정은 끼운 장비만 들고 가고, 다녀오면 내구도 -1. 카드의 칸 버튼으로 끼우기·빼기·수리
+  - 쓰러짐 원인 6가지와 골든 타임, 직업별 살리기, 후유증(최대 건강 -20), 물림(48시간, 간호사 절단), 깔림(쇠지렛대로 꺼내기). 주인공이 죽으면 패배
+  - 영입 직업 7개(정비공, 재봉사, 요리사, 의사, 전기 기술자, 농부, 전직 경찰): 원정 중 구조, 거점 방문. 작업 탭에서 분류별로 맡기기
+  - 혼자 남으면 원정 탭이 무전 원정으로 바뀐다 (상대 5종, 몫·장비·만날 곳, 전용 사건 5개, 믿음 60이면 합류)
+  - 시작 물자 통조림·생수 12개, 빗물 하루 7
