@@ -62,6 +62,8 @@ func tick() -> void:
 func process_real(delta: float) -> void:
 	if pending.is_empty():
 		return
+	if bool(GameData.event_rules.get("pause_on_radio", true)):
+		return  # 12/9: time stops for the call, so the answer has no clock either
 	pending["left"] = float(pending["left"]) - delta
 	if float(pending["left"]) <= 0.0:
 		expire()

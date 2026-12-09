@@ -855,4 +855,16 @@ func _test_item_uses() -> void:
 	_check(not uses.is_empty(), "the hammer lists what it builds (%s)" % ", ".join(uses))
 	uses = main.call("_item_uses", "crowbar")
 	_check(uses.size() >= 2, "the crowbar: radio choice and rescue (%s)" % ", ".join(uses))
+	var fx: PackedStringArray = main.call("_facility_effects", "nail_board")
+	_check(fx.size() >= 2, "the nail board says what it does (%s)" % ", ".join(fx))
+	fx = main.call("_facility_effects", "rat_trap")
+	_check(not fx.is_empty(), "the rat trap says what it does (%s)" % ", ".join(fx))
+	fx = main.call("_facility_effects", "can_alarm")
+	_check(not fx.is_empty(), "the can alarm says what it does (%s)" % ", ".join(fx))
+	print("radio call stops time")
+	GameClock.radio_hold = true
+	var before := [GameClock.day, GameClock.hour, GameClock.minute]
+	GameClock._process(30.0)
+	_check([GameClock.day, GameClock.hour, GameClock.minute] == before, "the clock holds while a call waits")
+	GameClock.radio_hold = false
 	main.free()

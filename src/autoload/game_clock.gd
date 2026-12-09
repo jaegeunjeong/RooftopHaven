@@ -1,7 +1,8 @@
 extends Node
 ## Real-time game clock (autoload: GameClock).
-## Design rule: time keeps flowing with no pause. A speed multiplier exists
-## for the open question about 1x/2x speed control.
+## Design rule: time keeps flowing with no pause, except while a radio call is
+## on screen (12/9 playtest: too much at once). A speed multiplier exists for the
+## open question about 1x/2x speed control.
 
 signal minute_changed(day: int, hour: int, minute: int)
 signal hour_changed(day: int, hour: int)
@@ -13,6 +14,8 @@ signal phase_changed(phase: StringName)
 @export var seconds_per_game_minute: float = 0.5
 ## Speed multiplier (1.0 = normal). Pending design decision.
 var time_scale: float = 1.0
+## Held while a radio card waits for an answer (set by GameState every frame).
+var radio_hold: bool = false
 
 var day: int = 1
 var hour: int = 6
@@ -28,6 +31,8 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	if radio_hold:
+		return
 	_accum += delta * time_scale
 	while _accum >= seconds_per_game_minute:
 		_accum -= seconds_per_game_minute

@@ -467,3 +467,24 @@ CARE_NEEDS,Needs {item},치료 필요: {item}
 CARE_TREAT,Treat,치료하기
 CARE_QUEUED,in the queue,대기열에 있음
 CARE_DONE_TODAY,Infected: dosed today ({n}/{m}),감염: 오늘 치료함 ({n}/{m})
+EFFECT,Does,효과
+FX_STATION,lets you make {list},만들 수 있게 됨: {list}
+FX_DEFENSE,night defense +{n},밤 방어 +{n}
+FX_INF_STRENGTH,infected strength {n},감염체 강도 {n}
+FX_GUARD_BONUS,guards +{n},경비 방어 +{n}
+FX_GUARD_MULT,guards x{n},경비 방어 ×{n}
+FX_ALARM,everyone wakes and fights when a raid comes,습격 때 모두 저절로 깨어 싸움
+FX_WARNING,hear raids {h}h early,습격을 {h}시간 먼저 알아챔
+FX_DURABILITY,wears down after {n} raids held,습격을 {n}번 막으면 닳아 없어짐
+FX_BREAKS,breaks after {n} raids,습격 {n}번 뒤 망가짐
+FX_DAILY,every day {items},매일 {items}
+FX_DAILY_RAIN,rainy days {items},비 오는 날 {items}
+FX_BED,a bed for one (sleep +{n}),1명 잠자리 (수면 회복 +{n})
+FX_STORAGE,storeroom +{n} slots,창고 +{n}칸
+FX_LIGHT,"light at night (work after dark, keeps warm)","밤 불빛 (밤에 일하기, 추위 막기)"
+FX_FUEL,burns {n} fuel a night,밤마다 연료 {n}
+FX_HEAL,injuries heal x{n},부상 회복 ×{n}
+FX_TRACE,trace +{n} a day (more raids),흔적 하루 +{n} (습격 확률 ↑)
+STATUS_NIGHT,"Tonight: infected {p}%, strength {st} vs defense {d}",오늘 밤: 감염체 {p}% · 강도 {st} vs 방어 {d}
+STATUS_RAIDERS,+ raiders (strength {st}),+ 약탈자 (강도 {st})
+RADIO_PAUSED,(time stopped),(시간 멈춤)

@@ -1,6 +1,7 @@
 {
 	"rules": {
 		"start_day": 6,
+		"pause_on_radio": true,
 		"per_expedition_first": 1.0,
 		"per_expedition_second": 0.3,
 		"response_seconds": 5,

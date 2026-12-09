@@ -77,6 +77,7 @@ func _init() -> void:
 
 func _process(delta: float) -> void:
 	radio.process_real(delta)
+	GameClock.radio_hold = bool(GameData.event_rules.get("pause_on_radio", true)) and not radio.pending.is_empty()
 
 
 func _ready() -> void:

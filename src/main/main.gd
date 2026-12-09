@@ -270,10 +270,16 @@ func _refresh_status() -> void:
 	var speed := ""
 	if GameClock.time_scale != 1.0:
 		speed = "   [DEBUG x%d]" % int(GameClock.time_scale)
-	_status.text = "%s %s   %s %d   %s %d%s" % [
+	var R: Raids = GameState.raids
+	var night := tr("STATUS_NIGHT").format({"p": int(round(R.chance_tonight() * 100)), "st": R.strength_tonight(), "d": R.defense()})
+	if R.raiders_tonight():
+		night += " " + tr("STATUS_RAIDERS").format({"st": R.raider_strength()})
+	_status.text = "%s %s  %s %d  %s %d   %s%s" % [
 			tr("WEATHER"), tr("WEATHER_" + GameState.weather_today().to_upper()),
 			tr("MORALE"), int(round(GameState.morale)),
-			tr("TRACE"), int(GameState.trace), speed]
+			tr("TRACE"), int(GameState.trace), night, speed]
+	var danger := R.strength_tonight() > R.defense() or R.raiders_tonight()
+	_status.add_theme_color_override("font_color", Color(1.0, 0.7, 0.55) if danger else Color(0.92, 0.92, 0.88))
 	_away.text = ""
 	($UI/TitleLabel as Label).visible = not GameState.hero_away()
 	if GameState.hero_away():
@@ -550,6 +556,9 @@ func _refresh_build() -> void:
 		var title := GameData.display_name(f) + ("" if have == 0 else "  (%s %d)" % [tr("BUILT"), have])
 		if f.has("upgrade_of"):
 			title += "  ↑" + tr("UPGRADE")
+		var fx := _facility_effects(fid)
+		if not fx.is_empty():
+			detail += "\n" + tr("EFFECT") + ": " + ", ".join(fx)
 		var blocker := GameState.build_blocker(fid)
 		if blocker == "REASON_BUILT_MAX" and have > 0:
 			continue  # already have the one we can have
@@ -719,6 +728,60 @@ func _recipe_for(item_id: String) -> String:
 		if Dictionary(GameData.recipes[rid].get("output", {})).has(item_id):
 			return rid
 	return ""
+
+
+## What a facility does, from its effects (12/9: "what is a nail board for?").
+func _facility_effects(fid: String) -> PackedStringArray:
+	var out: PackedStringArray = []
+	var e: Dictionary = GameData.facility(fid).get("effects", {})
+	var items := func(d: Dictionary) -> String:
+		var parts: PackedStringArray = []
+		for id: String in d:
+			var v: Variant = d[id]
+			parts.append("%s %s" % [_thing_name(id), ("%d~%d" % [int(v[0]), int(v[1])]) if v is Array else ("+%d" % int(v))])
+		return ", ".join(parts)
+	if e.has("station"):
+		var recipes: PackedStringArray = []
+		for rid: String in GameData.recipes:
+			if String(GameData.recipes[rid].get("station", "")) == String(e["station"]):
+				recipes.append(GameData.display_name(GameData.recipes[rid]))
+		out.append(tr("FX_STATION").format({"list": _few(recipes)}))
+	if e.has("defense"):
+		out.append(tr("FX_DEFENSE").format({"n": int(e["defense"])}))
+	if e.has("infected_strength"):
+		out.append(tr("FX_INF_STRENGTH").format({"n": int(e["infected_strength"])}))
+	if e.has("guard_bonus"):
+		out.append(tr("FX_GUARD_BONUS").format({"n": int(e["guard_bonus"])}))
+	if e.has("guard_mult"):
+		out.append(tr("FX_GUARD_MULT").format({"n": e["guard_mult"]}))
+	if e.has("alarm"):
+		out.append(tr("FX_ALARM"))
+	if e.has("warning_minutes"):
+		out.append(tr("FX_WARNING").format({"h": int(e["warning_minutes"]) / 60}))
+	if e.has("durability"):
+		out.append(tr("FX_DURABILITY").format({"n": int(e["durability"])}))
+	if e.has("breaks_after_raids"):
+		out.append(tr("FX_BREAKS").format({"n": int(e["breaks_after_raids"])}))
+	if e.has("daily"):
+		out.append(tr("FX_DAILY").format({"items": items.call(e["daily"])}))
+	if e.has("daily_rain"):
+		out.append(tr("FX_DAILY_RAIN").format({"items": items.call(e["daily_rain"])}))
+	if e.has("daily_random"):
+		out.append(tr("FX_DAILY").format({"items": items.call(e["daily_random"])}))
+	if e.has("sleep_gain"):
+		out.append(tr("FX_BED").format({"n": int(e["sleep_gain"])}))
+	if e.has("storage_slots"):
+		out.append(tr("FX_STORAGE").format({"n": int(e["storage_slots"])}))
+	if e.has("light"):
+		out.append(tr("FX_LIGHT"))
+	if e.has("fuel_per_night"):
+		out.append(tr("FX_FUEL").format({"n": int(e["fuel_per_night"])}))
+	if e.has("heal_speed"):
+		out.append(tr("FX_HEAL").format({"n": e["heal_speed"]}))
+	var trace := int(e.get("daily_trace", 0)) + int(e.get("trace_per_night", 0))
+	if trace > 0:
+		out.append(tr("FX_TRACE").format({"n": trace}))
+	return out
 
 
 ## What an item is good for, from the data (3.0.7: "why make this?").
@@ -1030,6 +1093,8 @@ func _refresh_night() -> void:
 
 
 func _refresh_night_info() -> void:
+	if _status != null:
+		_refresh_status()  # keep the top line's "tonight" in step with this section
 	if _night_info == null or not is_instance_valid(_night_info):
 		return
 	var R: Raids = GameState.raids
@@ -1175,6 +1240,7 @@ func _process(_delta: float) -> void:
 	if _radio and _radio.visible and not GameState.radio.pending.is_empty():
 		var pnd: Dictionary = GameState.radio.pending
 		_radio_timer.value = float(pnd["left"]) / max(0.01, float(pnd["total"]))
+		_radio_timer.visible = not bool(GameData.event_rules.get("pause_on_radio", true))
 
 
 func _build_radio_card(ui: CanvasLayer) -> void:
@@ -1215,7 +1281,7 @@ func _build_radio_card(ui: CanvasLayer) -> void:
 
 
 func _on_radio_asked(pnd: Dictionary) -> void:
-	_radio_title.text = "%s · %s — %s" % [tr("RADIO"), GameData.display_name(GameData.locations[pnd["location"]]), tr(pnd["title"])]
+	_radio_title.text = "%s · %s — %s   %s" % [tr("RADIO"), GameData.display_name(GameData.locations[pnd["location"]]), tr(pnd["title"]), tr("RADIO_PAUSED")]
 	_radio_line.text = "\"%s\"" % tr(pnd["line"])
 	for c in _radio_choices.get_children():
 		c.queue_free()
@@ -1225,7 +1291,7 @@ func _on_radio_asked(pnd: Dictionary) -> void:
 		var label := tr("RADIO_CHANCE_HIGH") if p >= 0.7 else (tr("RADIO_CHANCE_MID") if p >= 0.5 else tr("RADIO_CHANCE_LOW"))
 		if p >= 1.0:
 			label = tr("RADIO_CHANCE_SURE")
-		b.text = "%s  [%s]%s" % [tr(c["text"]), label, ("  " + tr("RADIO_SAFE")) if c["default"] else ""]
+		b.text = "%s  [%s]%s" % [tr(c["text"]), label, ("  " + tr("RADIO_SAFE")) if c["default"] and not bool(GameData.event_rules.get("pause_on_radio", true)) else ""]
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		if c.get("locked", false):
 			b.text = "%s  [%s]" % [tr(c["text"]), tr("RADIO_LOCKED").format({"item": c.get("needs", "")})]
