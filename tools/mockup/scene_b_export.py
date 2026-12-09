@@ -3,12 +3,15 @@ Writes layers for the Godot demo (demo/mood/art_b): street.png (far, below), nei
 (lower roofs), roof.png (our roof + facade), emissive PNGs, survivors.png (hero + 3),
 flame.png, props.png and scene.json. Layers are 688x408: the 640x360 screen plus a 24px
 margin so the camera can drift for parallax.
-Usage: python3 scene_b_export.py <out_dir>"""
+Usage: python3 scene_b_export.py <out_dir> [--no-pl-props]
+--no-pl-props leaves out the workbench, rain collector and campfire ring so the
+PixelLab sprites (M1 comparison, art_c) can stand in their place."""
 import math, random, sys, os, json
 import numpy as np
 from PIL import Image
 
 OUT = sys.argv[1]
+NO_PL = '--no-pl-props' in sys.argv
 os.makedirs(OUT, exist_ok=True)
 M = 24
 W, H = 640, 360
@@ -311,10 +314,11 @@ for i, y in enumerate(range(152, 200, 12)):
         col = [(150, 110, 70), (120, 124, 120), (170, 60, 50), (90, 110, 70)][(i + j) % 4]
         rect(129 + j * 6, y - 5, 5, 5, col); rect(129 + j * 6, y - 5, 5, 1, lighten(col, 30))
 # 작업대 workbench (hero works here, facing up at (234,110))
-box(208, 74, 54, 18, 10, (136, 96, 60), (98, 66, 42), tex=0.05)
-rect(214, 78, 12, 3, (150, 154, 162)); rect(232, 80, 3, 8, (150, 154, 162)); rect(240, 77, 14, 6, (90, 92, 98))
+if not NO_PL:
+    box(208, 74, 54, 18, 10, (136, 96, 60), (98, 66, 42), tex=0.05)
+    rect(214, 78, 12, 3, (150, 154, 162)); rect(232, 80, 3, 8, (150, 154, 162)); rect(240, 77, 14, 6, (90, 92, 98))
+    for x in (210, 258): rect(x, 102, 3, 5, (70, 48, 32))
 rect(258, 66, 3, 12, (60, 60, 64)); glow(259, 65, (255, 220, 150))
-for x in (210, 258): rect(x, 102, 3, 5, (70, 48, 32))
 # 화덕 stove
 box(282, 76, 28, 16, 12, (128, 76, 60), (100, 56, 44))
 for yy in range(92, 104, 4):
@@ -331,21 +335,24 @@ for (bx, by, blanket) in [(416, 66, (88, 110, 80)), (416, 102, (120, 82, 74))]:
     for k in range(4):
         rect(bx + 20 + k * 6, by + 6, 1, 11, lighten(blanket, -22))
 # 빗물 집수기
-shadow(492, 78, 26, 36, 0.4)
-for i in range(12):
+for i in (range(0) if NO_PL else range(12)):
     rect(478 + i, 64 + i // 2, 38 - 2 * i, 1, (64, 96, 124))
-outline(477, 63, 40, 9)
-box(486, 74, 20, 10, 22, (58, 86, 116), (46, 70, 96))
-ellipse(496, 78, 7, 3, (36, 60, 82)); ellipse(494, 77, 3, 1, (110, 150, 176))
-rect(486, 90, 20, 2, (36, 52, 70)); rect(486, 98, 20, 2, (36, 52, 70))
+if not NO_PL:
+    shadow(492, 78, 26, 36, 0.4)
+    outline(477, 63, 40, 9)
+    box(486, 74, 20, 10, 22, (58, 86, 116), (46, 70, 96))
+    ellipse(496, 78, 7, 3, (36, 60, 82)); ellipse(494, 77, 3, 1, (110, 150, 176))
+    rect(486, 90, 20, 2, (36, 52, 70)); rect(486, 98, 20, 2, (36, 52, 70))
 # 모닥불 stone ring + logs (flame is animated in the engine)
 fx, fy = 330, 204
-shadow(fx - 14, fy - 4, 34, 18, 0.3)
-for a in range(12):
+if not NO_PL:
+    shadow(fx - 14, fy - 4, 34, 18, 0.3)
+for a in (range(0) if NO_PL else range(12)):
     ang = a / 12 * math.tau
     x, y = fx + int(13 * math.cos(ang)), fy + int(7 * math.sin(ang))
     ellipse(x, y, 3, 2, (104, 104, 100)); px(x - 1, y - 1, (140, 140, 134))
-rect(fx - 9, fy - 1, 18, 3, (90, 58, 36)); rect(fx - 3, fy - 5, 3, 10, (78, 50, 32))
+if not NO_PL:
+    rect(fx - 9, fy - 1, 18, 3, (90, 58, 36)); rect(fx - 3, fy - 5, 3, 10, (78, 50, 32))
 for (x, y) in [(296, 218), (346, 220)]:
     box(x, y, 22, 6, 6, (120, 84, 52), (92, 62, 38))
 # 감시 초소 watch post (south-east corner)

@@ -7,8 +7,13 @@ extends Node2D
 ## Infected shamble along the street at night. 18 s timeline, then holds. R restarts.
 ##
 ## Record:  godot --path . --write-movie out/f.png --fixed-fps 30 --quit-after 540 res://demo/mood/mood_city.tscn
+## M1 comparison (2026-12-13): add `-- --art=pixellab` to swap in the PixelLab hero, workbench,
+## rain collector and campfire (tidied by tools/mockup/pixellab_prep.py into assets/ai_trial/m1,
+## which stays out of git) on a roof drawn without those three (art_c/roof.png).
 
 const ART := "res://demo/mood/art_b/"
+const ART_C := "res://demo/mood/art_c/"
+const PL := "res://assets/ai_trial/m1/"
 const LENGTH := 18.0
 
 const DAY := Color(1.0, 1.0, 0.96)
@@ -47,6 +52,8 @@ var _font: FontFile
 var _flame_timer: float = 0.0
 var _queue_phase: int = 0
 var _rng := RandomNumberGenerator.new()
+var _pl: bool = "--art=pixellab" in OS.get_cmdline_user_args() and ResourceLoader.exists(PL + "hero.png")
+var _pl_fire: Sprite2D
 
 
 func _ready() -> void:
@@ -71,17 +78,19 @@ func _ready() -> void:
 		_layers[name] = {"world": world, "glow": glow, "factor": float(par[name])}
 		var m := float(data["margin"])
 		var spr := Sprite2D.new()
-		spr.texture = load(ART + name + ".png")
+		spr.texture = load((ART_C if _pl and name == "roof" else ART) + name + ".png")
 		spr.centered = false
 		spr.position = Vector2(-m, -m)
 		world.add_child(spr)
 		var em := Sprite2D.new()
-		em.texture = load(ART + name + "_emissive.png")
+		em.texture = load((ART_C if _pl and name == "roof" else ART) + name + "_emissive.png")
 		em.centered = false
 		em.position = Vector2(-m, -m)
 		glow.add_child(em)
 		_emissive.append(em)
 	_build_lights()
+	if _pl:
+		_build_pl_props()
 	_build_people()
 	_build_infected()
 	_build_glow_bits()
@@ -162,7 +171,11 @@ func _build_people() -> void:
 		{"go": Vector2(234, 114)}, {"wait": 0.2, "col": 1}, {"cue": "next_job"},
 		{"work": 30.0},
 	]
-	_hero.call("setup_steps", sheet, 0, Vector2(234, 114), hero_steps)
+	if _pl:
+		_hero.call("use_big_sheet")
+		_hero.call("setup_steps", load(PL + "hero.png"), 0, Vector2(234, 114), hero_steps)
+	else:
+		_hero.call("setup_steps", sheet, 0, Vector2(234, 114), hero_steps)
 	_hero.connect("cue", _on_cue)
 	_hero.connect("hammer", _on_hammer)
 	# Harin (runner): waits for the pipe, then leaves through the stairwell door
@@ -183,6 +196,19 @@ func _build_people() -> void:
 	var gpts: Array[Vector2] = [Vector2(424, 196), Vector2(424, 272), Vector2(510, 272), Vector2(424, 272)]
 	var gwait: Array[float] = [1.5, 0.0, 2.0, 0.0]
 	guard.call("setup", sheet, 3, gpts, gwait, 1.0)
+
+
+## PixelLab workbench, rain collector and campfire, feet where the drawn ones stood.
+func _build_pl_props() -> void:
+	for p: Array in [["workbench", Vector2(235, 106)], ["rain_collector", Vector2(496, 106)], ["campfire", Vector2(330, 212)]]:
+		var s := Sprite2D.new()
+		s.texture = load(PL + String(p[0]) + ".png")
+		s.centered = false
+		var size: Vector2 = s.texture.get_size()
+		s.position = (p[1] as Vector2) - Vector2(floorf(size.x / 2.0), size.y)
+		_world("roof").add_child(s)
+		if p[0] == "campfire":
+			_pl_fire = s
 
 
 func _walker(script: GDScript) -> Node2D:
@@ -382,6 +408,9 @@ func _apply(delta: float) -> void:
 	_bulb_dots.queue_redraw()
 	for em in _emissive:
 		em.modulate.a = lerpf(0.35, 1.0, lit)
+	if _pl:
+		_flame.visible = false
+		_pl_fire.modulate = Color(1.0, 1.0, 1.0).lerp(Color(1.25, 1.05, 0.85), 0.5 + 0.5 * sin(t * 13.0))
 	_flame_timer -= delta
 	if _flame_timer <= 0.0:
 		_flame.frame = (_flame.frame + 1 + _rng.randi_range(0, 2)) % 4

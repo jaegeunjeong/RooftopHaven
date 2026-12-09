@@ -4,6 +4,8 @@ extends Node2D
 ## - steps: play a list of steps once ({"go": Vector2}, {"wait": s, "col": c, "flip": b},
 ##   {"work": s}, {"fade": s}, {"cue": name})
 ## Sprite sheet: rows = looks; columns = down, up, side0, side1, work0, work1 (16x24 each).
+## Or, with use_big_sheet() (M1 PixelLab hero): 44x44 cells, rows walk south / north / east
+## (8 frames each), row 3 = idle south, idle north, idle east, work0, work1; feet at y=37.
 
 signal cue(name: String)
 signal hammer
@@ -27,6 +29,12 @@ var _flip: bool = false
 var _step: int = -1
 var _step_left: float = 0.0
 var _last_work_col: int = 4
+var _big: bool = false
+var _moving: bool = false
+
+
+func use_big_sheet() -> void:
+	_big = true
 
 
 func setup(sheet: Texture2D, look_row: int, points: Array[Vector2], waits: Array[float], start_wait: float) -> void:
@@ -91,8 +99,10 @@ func _walk_to(goal: Vector2, delta: float) -> bool:
 	var to := goal - position
 	var dist := to.length()
 	var move := speed * delta
+	_moving = true
 	if dist <= move:
 		position = goal
+		_moving = false
 		return true
 	position += to / dist * move
 	var phase := int(_anim / STEP_TIME) % 2
@@ -155,6 +165,22 @@ func _next_step() -> void:
 func _set_frame(col: int, flip: bool, bob: int = 0) -> void:
 	_col = col
 	_flip = flip
+	if _big:
+		var f := int(_anim / 0.1) % 8
+		var cell := Vector2i(0, 3)
+		match col:
+			0:
+				cell = Vector2i(f, 0) if _moving else Vector2i(0, 3)
+			1:
+				cell = Vector2i(f, 1) if _moving else Vector2i(1, 3)
+			2, 3:
+				cell = Vector2i(f, 2) if _moving else Vector2i(2, 3)
+			4, 5:
+				cell = Vector2i(col - 1, 3)
+		_sprite.region_rect = Rect2(cell.x * 44, cell.y * 44, 44, 44)
+		_sprite.flip_h = flip
+		_sprite.offset = Vector2(-22, -37)
+		return
 	_sprite.region_rect = Rect2(col * CELL.x, row * CELL.y, CELL.x, CELL.y)
 	_sprite.flip_h = flip
 	_sprite.offset = Vector2(-8, -22 + bob)
