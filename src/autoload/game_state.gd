@@ -174,6 +174,12 @@ func hero() -> Survivor:
 	return null
 
 
+## The crafter is out on an expedition: no crafting, no radio at the base, nobody to wake everyone.
+func hero_away() -> bool:
+	var h := hero()
+	return h != null and h.is_alive() and not h.at_base
+
+
 ## Nobody but the crafter left alive (04-15 혼자 남음).
 func is_alone() -> bool:
 	var h := hero()
@@ -446,6 +452,11 @@ func task_name(t: Dictionary) -> String:
 		return GameData.display_name(GameData.facility(t["id"]))
 	if t["kind"] == "repair":
 		return tr("TASK_REPAIR").format({"item": GameData.display_name(GameData.item(t["id"]))})
+	if t["kind"] == "treat":
+		var who := _survivor(int(t["sid"]))
+		var what := String(t["id"])
+		return tr("TASK_TREAT").format({"name": tr(who.name_key) if who else "?",
+				"item": GameData.display_name(GameData.item(what)) if GameData.items.has(what) else tr("TREAT_AMPUTATE")})
 	return GameData.display_name(GameData.recipes[t["id"]])
 
 
@@ -453,6 +464,8 @@ func task_name(t: Dictionary) -> String:
 func task_category(t: Dictionary) -> String:
 	if t["kind"] == "repair":
 		return "repair"
+	if t["kind"] == "treat":
+		return "treat"
 	if t["kind"] == "craft":
 		return String(GameData.recipes[t["id"]].get("category", ""))
 	return ""
@@ -490,6 +503,8 @@ func delegates_present() -> Dictionary:
 ## build once the crafter has set it up.
 func task_mult(s: Survivor, t: Dictionary) -> float:
 	var hc: Dictionary = GameData.config["hero"]
+	if t["kind"] == "treat":
+		return care.treat_mult(s, t)
 	if s.is_hero:
 		return 1.0
 	if s.amputated and t["kind"] != "craft":
@@ -633,7 +648,9 @@ func _finish_task(t: Dictionary) -> void:
 	var worker := _survivor(int(t["worker"]))
 	_release_worker(t)
 	tasks.erase(t)
-	if t["kind"] == "repair":
+	if t["kind"] == "treat":
+		care.finish_treat(t, worker)
+	elif t["kind"] == "repair":
 		gear.finish_repair(t, worker)
 	elif t["kind"] == "build":
 		var fid: String = t["id"]
@@ -892,7 +909,7 @@ func injure(s: Survivor, kind: String) -> void:
 	s.splinted = false
 	s.disinfect_doses = 0
 	_warn("WARN_INJ_" + kind.to_upper(), s)
-	_treat(s)
+	_ask_treatment(s)
 
 
 func _nurse_at_base() -> bool:
@@ -902,29 +919,13 @@ func _nurse_at_base() -> bool:
 	return false
 
 
-## Use bandages / splints / disinfectant from the storeroom automatically.
-func _treat(s: Survivor) -> void:
-	if not s.at_base or not s.is_alive():
+## Tell the player someone needs treating (treatment itself is ordered on the card, see Care).
+func _ask_treatment(s: Survivor) -> void:
+	var n: Dictionary = care.need(s)
+	if n.is_empty() or not s.at_base:
 		return
-	var heal_mult := float(GameData.job("nurse").get("treat_mult", 1.0)) if _nurse_at_base() else 1.0
-	match s.injury:
-		"light":
-			if take_item("bandage"):
-				s.injury = ""
-				s.health = min(s.max_health, s.health + float(GameData.item("bandage").get("health", 15)) * heal_mult)
-				_warn("WARN_TREATED", s, {"item": GameData.display_name(GameData.item("bandage"))})
-		"serious":
-			if not s.splinted and take_item("splint"):
-				s.splinted = true
-				_warn("WARN_TREATED", s, {"item": GameData.display_name(GameData.item("splint"))})
-		"infected":
-			if s.last_dose_day != GameClock.day and take_item("disinfectant"):
-				s.last_dose_day = GameClock.day
-				s.disinfect_doses += 1
-				_warn("WARN_TREATED", s, {"item": GameData.display_name(GameData.item("disinfectant"))})
-				if s.disinfect_doses >= int(GameData.injuries["infected"]["cure"]["disinfectant_days"]):
-					s.injury = ""
-					_warn("WARN_CURED", s)
+	var what := String(n["what"])
+	_warn("WARN_NEEDS_TREAT", s, {"item": GameData.display_name(GameData.item(what)) if GameData.items.has(what) else tr("TREAT_AMPUTATE")})
 
 
 func _tick_injury(s: Survivor) -> void:
@@ -934,10 +935,8 @@ func _tick_injury(s: Survivor) -> void:
 	if s.at_base and s.injury != "infected" and int(built.get("infirmary_bed", 0)) > 0:
 		s.injury_minutes += int(GameData.facility("infirmary_bed")["effects"].get("heal_speed", 2.0)) - 1
 	var inj: Dictionary = GameData.injuries
-	if s.injury_minutes % 60 == 0:
-		_treat(s)
-		if s.injury == "":
-			return
+	if s.injury_minutes % (6 * 60) == 0:
+		_ask_treatment(s)
 	match s.injury:
 		"light":
 			var l: Dictionary = inj["light"]
@@ -970,7 +969,7 @@ func _set_infected(s: Survivor) -> void:
 	s.injury_minutes = 0
 	s.disinfect_doses = 0
 	_warn("WARN_INJ_INFECTED", s)
-	_treat(s)
+	_ask_treatment(s)
 
 
 ## Night watch hours (22:00-04:00).
@@ -1022,7 +1021,6 @@ func join(job_id: String = "", hurt: bool = false) -> Survivor:
 	survivors.append(sv)
 	if hurt or _rng.randf() < float(rc["hurt_chance"]):
 		sv.injury = "light"
-		_treat(sv)
 	joined += 1
 	_warn("WARN_JOINED", sv, {"job": GameData.display_name(GameData.job(job_id))})
 	survivors_changed.emit()

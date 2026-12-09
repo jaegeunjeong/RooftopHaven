@@ -32,6 +32,8 @@ var _card_ids: Array[int] = []
 var _start: PanelContainer
 var _alone_pick: Dictionary = {"contact": "", "share": "half", "lend": "", "meet": "midway"}
 var _status: Label
+var _away: Label
+var _alert_wake: Button
 var _log: Label
 var _log_lines: PackedStringArray = []
 var _end_label: Label
@@ -109,6 +111,9 @@ func _unhandled_input(event: InputEvent) -> void:
 func _build_ui() -> void:
 	var ui: CanvasLayer = $UI
 	_status = _label(ui, Vector2(8, 22), Vector2(390, 14))
+	_away = _label(ui, Vector2(8, 7), Vector2(466, 14))
+	_away.clip_text = true
+	_away.add_theme_color_override("font_color", Color(1.0, 0.62, 0.45))
 	_end_label = _label(ui, Vector2(8, 150), Vector2(390, 40))
 	_end_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_end_label.add_theme_font_size_override("font_size", 16)
@@ -189,6 +194,7 @@ func _build_ui() -> void:
 	var ab := HBoxContainer.new()
 	av.add_child(ab)
 	var wake := Button.new()
+	_alert_wake = wake
 	wake.text = tr("ALERT_WAKE")
 	wake.pressed.connect(func() -> void:
 		GameState.raids.wake_all()
@@ -268,6 +274,15 @@ func _refresh_status() -> void:
 			tr("WEATHER"), tr("WEATHER_" + GameState.weather_today().to_upper()),
 			tr("MORALE"), int(round(GameState.morale)),
 			tr("TRACE"), int(GameState.trace), speed]
+	_away.text = ""
+	($UI/TitleLabel as Label).visible = not GameState.hero_away()
+	if GameState.hero_away():
+		var h := GameState.hero()
+		for e: Dictionary in GameState.expeditions.active:
+			if e["members"].has(h.id):
+				_away.text = tr("HERO_AWAY_BANNER").format({"name": tr(h.name_key),
+						"place": GameData.display_name(GameData.locations[e["location"]]),
+						"left": _hm(GameState.expeditions.minutes_left(e))})
 
 
 func _refresh_survivors() -> void:
@@ -316,6 +331,61 @@ func _refresh_survivors() -> void:
 		if s.max_health < 100.0:
 			(hp_pair[1] as Label).text = "%d/%d" % [int(ceil(s.health)), int(s.max_health)]
 		_refresh_gear_row(s, card["gear"] as HFlowContainer)
+		_refresh_care_row(s, card)
+
+
+## "Needs: disinfectant (day 2/3)" and a button: treat it, or make what is missing.
+func _refresh_care_row(s: Survivor, card: Dictionary) -> void:
+	var row := card["care"] as HBoxContainer
+	var n: Dictionary = GameState.care.need(s)
+	var blocker := GameState.care.treat_blocker(s) if not n.is_empty() else ""
+	var sig := str(n) + blocker + str(GameState.inventory.size())
+	if card["care_sig"] == sig:
+		return
+	card["care_sig"] = sig
+	for c in row.get_children():
+		c.queue_free()
+	row.visible = not n.is_empty() or (s.injury == "infected" and s.is_active())
+	if not row.visible:
+		return
+	var l := Label.new()
+	l.add_theme_color_override("font_color", BAD)
+	l.clip_text = true
+	l.custom_minimum_size = Vector2(130, 0)
+	row.add_child(l)
+	if n.is_empty():
+		# infected, already dosed today
+		l.text = tr("CARE_DONE_TODAY").format({"n": s.disinfect_doses, "m": int(GameData.injuries["infected"]["cure"]["disinfectant_days"])})
+		l.add_theme_color_override("font_color", MUTED)
+		return
+	var what := String(n["what"])
+	var name := _thing_name(what) if GameData.items.has(what) else tr("TREAT_AMPUTATE")
+	l.text = tr("CARE_NEEDS").format({"item": name})
+	if int(n["steps"]) > 0:
+		l.text += " (%d/%d)" % [int(n["step"]), int(n["steps"])]
+	if blocker == "REASON_BUILT_MAX":
+		var q := Label.new()
+		q.text = tr("CARE_QUEUED")
+		q.add_theme_color_override("font_color", MUTED)
+		row.add_child(q)
+		return
+	var fix := _fix_button(blocker)
+	if fix:
+		row.add_child(fix)
+		return
+	var b := Button.new()
+	b.text = tr("CARE_TREAT")
+	b.add_theme_font_size_override("font_size", 9)
+	b.disabled = blocker != ""
+	if blocker != "":
+		b.tooltip_text = _reason_text(blocker)
+		b.text = _reason_text(blocker)
+	var sid := s.id
+	b.pressed.connect(func() -> void:
+		GameState.care.queue_treat(GameState._survivor(sid))
+		_refresh_survivors()
+		_refresh_lists())
+	row.add_child(b)
 
 
 ## One card per survivor (rebuilt when someone joins).
@@ -355,12 +425,14 @@ func _rebuild_cards() -> void:
 			value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 			row.add_child(value)
 			bars[stat] = [bar, value]
+		var care_row := HBoxContainer.new()
+		card.add_child(care_row)
 		var gear := HFlowContainer.new()
 		gear.add_theme_constant_override("h_separation", 2)
 		gear.add_theme_constant_override("v_separation", 1)
 		gear.custom_minimum_size = Vector2(214, 0)
 		card.add_child(gear)
-		_cards[s.id] = {"head": head, "bars": bars, "gear": gear, "sig": ""}
+		_cards[s.id] = {"head": head, "bars": bars, "gear": gear, "sig": "", "care": care_row, "care_sig": ""}
 
 
 ## Gear slots as small menu buttons: put something on, take it off, send it for repair.
@@ -524,6 +596,10 @@ func _refresh_craft() -> void:
 						GameState.salvage_today, int(r["salvage"]["per_day"])]
 			if out_id != "" and GameState.count(out_id) > 0:
 				title += "  (%s %d)" % [tr("HAVE"), GameState.count(out_id)]
+			if out_id != "":
+				var uses := _item_uses(out_id)
+				if not uses.is_empty():
+					detail += "\n" + tr("USES") + ": " + ", ".join(uses)
 			_add_row(_craft_list, title, detail, GameState.craft_blocker(rid), func() -> void: GameState.queue_craft(rid))
 
 
@@ -613,6 +689,97 @@ func _add_row(list: VBoxContainer, title: String, detail: String, blocker: Strin
 	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	info.add_theme_color_override("font_color", MUTED if blocker == "" else BAD)
 	row.add_child(info)
+	var fix := _fix_button(blocker)
+	if fix:
+		info.custom_minimum_size = Vector2(160, 0)
+		row.add_child(fix)
+
+
+## Blocked for want of a tool or an item that can be made: a button that queues making it.
+func _fix_button(blocker: String) -> Button:
+	if blocker == "":
+		return null
+	var p := blocker.split(":")
+	if not (p[0] in ["REASON_NEED_TOOL", "REASON_NEED_ITEM"]) or p.size() < 2:
+		return null
+	var rid := _recipe_for(p[1])
+	if rid == "" or GameState.craft_blocker(rid) != "":
+		return null
+	var b := Button.new()
+	b.text = tr("MAKE_IT").format({"item": _thing_name(p[1])})
+	b.add_theme_font_size_override("font_size", 9)
+	b.pressed.connect(func() -> void:
+		GameState.queue_craft(rid)
+		_refresh_lists())
+	return b
+
+
+func _recipe_for(item_id: String) -> String:
+	for rid: String in GameData.recipes:
+		if Dictionary(GameData.recipes[rid].get("output", {})).has(item_id):
+			return rid
+	return ""
+
+
+## What an item is good for, from the data (3.0.7: "why make this?").
+func _item_uses(id: String) -> PackedStringArray:
+	var out: PackedStringArray = []
+	var builds: PackedStringArray = []
+	for fid: String in GameData.facilities:
+		var f: Dictionary = GameData.facility(fid)
+		if Array(f.get("requires", [])).has(id) or Dictionary(f.get("cost", {})).has(id):
+			builds.append(GameData.display_name(f))
+	if not builds.is_empty():
+		out.append(tr("USE_BUILD").format({"list": _few(builds)}))
+	var crafts: PackedStringArray = []
+	for rid: String in GameData.recipes:
+		var r: Dictionary = GameData.recipes[rid]
+		if String(r.get("uses_durability", "")) == id or Dictionary(r.get("inputs", {})).has(id):
+			crafts.append(GameData.display_name(r))
+	if not crafts.is_empty():
+		out.append(tr("USE_CRAFT").format({"list": _few(crafts)}))
+	var radio: PackedStringArray = []
+	for eid: String in GameData.events:
+		for c: Dictionary in GameData.events[eid]["choices"]:
+			var req: Variant = c.get("requires")
+			if req is Dictionary and String(req.get("item", "")) == id:
+				radio.append(tr(c["text"]))
+	if not radio.is_empty():
+		out.append(tr("USE_RADIO").format({"list": _few(radio)}))
+	var it: Dictionary = GameData.item(id)
+	if it.has("slot"):
+		out.append(tr("USE_SLOT").format({"slot": tr("SLOT_" + String(it["slot"]).to_upper())}))
+	if it.has("guard_bonus"):
+		out.append(tr("USE_GUARD").format({"n": int(it["guard_bonus"])}))
+	if it.has("expedition") or it.has("loot_bonus") or it.has("injury_mult"):
+		out.append(tr("USE_EXP"))
+	if it.has("raid_strength"):
+		out.append(tr("USE_RAID"))
+	if it.has("sleep_gain"):
+		out.append(tr("USE_SLEEP"))
+	for what: String in GameState.care.TREAT:
+		if Dictionary(GameState.care.TREAT[what]["items"]).has(id):
+			out.append(tr("USE_TREAT"))
+			break
+	var groups: Dictionary = GameData.config["collapse"]["groups"]
+	for c: Dictionary in GameData.config["collapse"]["causes"].values():
+		var hit := false
+		for opt: Dictionary in c.get("options", []):
+			for k: String in opt.get("items", {}):
+				if k == id or (groups.has(k) and Array(groups[k]).has(id)):
+					hit = true
+		if c.has("free") and String(c["free"].get("tool", "")) == id:
+			hit = true
+		if hit:
+			out.append(tr("USE_RESCUE"))
+			break
+	return out
+
+
+func _few(list: PackedStringArray) -> String:
+	if list.size() <= 2:
+		return ", ".join(list)
+	return "%s, %s +%d" % [list[0], list[1], list.size() - 2]
 
 
 func _cost_text(cost: Dictionary) -> String:
@@ -637,6 +804,8 @@ func _reason_text(code: String) -> String:
 	match p[0]:
 		"REASON_NEED_ITEM":
 			return tr("REASON_NEED_ITEM").format({"item": _thing_name(p[1]), "n": p[2]})
+		"REASON_NO_MEDIC":
+			return tr("REASON_NO_MEDIC_" + p[1].to_upper())
 		"REASON_PREPAY":
 			return tr("REASON_PREPAY").format({"item": _thing_name(p[1])})
 		"REASON_NEED_TOOL", "REASON_NEED_FACILITY":
@@ -993,6 +1162,9 @@ func _on_raid_warning(info: Dictionary) -> void:
 	var kind := String(info.get("kind", "infected")).to_upper()
 	_alert_label.text = "%s\n%s" % [tr("ALERT_TITLE_" + kind).format({"m": _hm(float(info.get("minutes", 60)))}),
 			tr("ALERT_INFO").format({"d": GameState.raids.defense()})]
+	_alert_wake.visible = not GameState.hero_away()
+	if GameState.hero_away():
+		_alert_label.text += "\n" + tr("ALERT_NO_HERO")
 	_alert.visible = true
 	_alert.reset_size()
 
@@ -1055,6 +1227,9 @@ func _on_radio_asked(pnd: Dictionary) -> void:
 			label = tr("RADIO_CHANCE_SURE")
 		b.text = "%s  [%s]%s" % [tr(c["text"]), label, ("  " + tr("RADIO_SAFE")) if c["default"] else ""]
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		if c.get("locked", false):
+			b.text = "%s  [%s]" % [tr(c["text"]), tr("RADIO_LOCKED").format({"item": c.get("needs", "")})]
+			b.disabled = true
 		var cid := String(c["id"])
 		b.pressed.connect(func() -> void: GameState.radio.answer(cid))
 		_radio_choices.add_child(b)

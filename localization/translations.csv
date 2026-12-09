@@ -356,7 +356,7 @@ CAT_POWER,Power,전력
 CAT_SMOKED,Smoking,훈제
 CAT_REPAIR,Repairs,수리
 CAT_SALVAGE,Salvage,해체
-REASON_HERO_STAYS,The crafter never leaves the roof,주인공은 옥상을 떠나지 않음
+REASON_HERO_STAYS,The crafter only goes when fewer than two companions can,동료가 2명 이상 갈 수 있으면 주인공은 남는다
 REASON_AMPUTATED,Can't go out any more,더는 원정을 못 감
 REASON_RISKY,They won't go there without gear,장비 없이는 거기 안 간다
 REASON_PREPAY,Wants {item} first,{item}을(를) 먼저 원한다
@@ -437,3 +437,33 @@ REPORT_YOUR_SHARE,Your share,내 몫
 REPORT_JOINED,{name} joined the base,{name}이(가) 합류했다
 REPORT_LENT_LOST,The lent {item} did not come back,빌려준 {item}은(는) 돌아오지 않았다
 RADIO_EFFECT_TRUST,trust {n},믿음 {n}
+REASON_HERO_AWAY,The crafter is out: nobody on the radio,주인공이 외출 중이라 무전을 쓸 수 없다
+REASON_NOT_AT_BASE,Not at the base,거점에 없음
+REASON_NO_MEDIC_NURSE,Needs a nurse or doctor,간호사나 의사가 필요
+REASON_NO_MEDIC_MEDIC,"Needs a nurse, doctor or the crafter",간호사·의사·주인공이 필요
+REASON_NO_MEDIC_ANY,Nobody to do it,할 사람이 없음
+TASK_TREAT,Treat {name} ({item}),{name} 치료 ({item})
+TREAT_AMPUTATE,amputation,절단
+WARN_NEEDS_TREAT,{name} needs treating: {item},{name} 치료 필요: {item}
+WARN_TREATED_BY,{who} treated {name} ({item}),{who}이(가) {name}을(를) 치료했다 ({item})
+WARN_NO_RADIO,"Radio call from the {place} team: nobody at the base to answer, they decide alone",{place} 팀 무전: 거점에 받을 사람이 없어 팀이 알아서 판단했다
+WARN_CANT_WAKE,The crafter is out: nobody to wake everyone,주인공이 없어 모두 깨울 수 없다
+ALERT_NO_HERO,The crafter is out: only those on watch will fight,주인공이 외출 중이라 경비만 싸운다
+HERO_AWAY_BANNER,"{name} is out ({place}, {left}): no crafting, no radio, no waking","{name} 외출 중 ({place}, {left}): 제작 멈춤 · 무전 못 받음 · 깨우기 불가"
+RADIO_LOCKED,needs {item},{item} 필요
+MAKE_IT,Make {item},{item} 만들기
+USES,For,쓰임
+USE_BUILD,build {list},짓기 {list}
+USE_CRAFT,craft {list},제작 {list}
+USE_RADIO,radio: {list},무전: {list}
+USE_SLOT,{slot} slot,{slot} 칸
+USE_GUARD,guard +{n},경비 +{n}
+USE_EXP,helps on expeditions,원정에 도움
+USE_RAID,weakens a raid,습격 약하게
+USE_SLEEP,a bed,잠자리
+USE_TREAT,treatment,치료
+USE_RESCUE,saving the fallen,쓰러진 사람 살리기
+CARE_NEEDS,Needs {item},치료 필요: {item}
+CARE_TREAT,Treat,치료하기
+CARE_QUEUED,in the queue,대기열에 있음
+CARE_DONE_TODAY,Infected: dosed today ({n}/{m}),감염: 오늘 치료함 ({n}/{m})

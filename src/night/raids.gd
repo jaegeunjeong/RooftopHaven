@@ -175,6 +175,9 @@ func morning() -> void:
 func wake_all() -> void:
 	if all_awake:
 		return
+	if gs.hero_away():
+		gs.warn("WARN_CANT_WAKE", null)  # nobody to give the order (3.0.7)
+		return
 	all_awake = true
 	_saved_guards.clear()
 	for s in gs.survivors:
@@ -285,14 +288,15 @@ func _resolve(raid: Dictionary) -> void:
 	resolved.emit(report)
 
 
-## The crafter is half as likely to be the one hurt when two or more stand guard.
+## The crafter sleeps in the workshop, which is what raiders and the infected hit first (3.0.7).
 func _pick_victim(pool: Array[Survivor], guard_count: int) -> Survivor:
 	var weights: Array[float] = []
 	var total := 0.0
 	for s in pool:
 		var w := 1.0
-		if s.is_hero and guard_count >= 2:
-			w = float(GameData.config["hero"]["raid_victim_mult_with_2_guards"])
+		if s.is_hero:
+			# the workshop is what they come for; fewer than two guards and the crafter is the first one hit
+			w = float(GameData.config["hero"]["raid_victim_mult"]) * (1.0 if guard_count >= 2 else 1.5)
 		weights.append(w)
 		total += w
 	var roll: float = gs._rng.randf() * total

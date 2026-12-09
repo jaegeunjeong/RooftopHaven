@@ -54,7 +54,26 @@ func max_teams() -> int:
 ## Why this survivor can't go right now ("" = can go).
 func member_blocker(s: Survivor) -> String:
 	if s.is_hero:
-		return "REASON_HERO_STAYS"
+		var b := _basic_blocker(s)
+		if b != "":
+			return b
+		# the crafter only goes when there aren't two companions who could (3.0.7)
+		if free_companions() >= 2:
+			return "REASON_HERO_STAYS"
+		return ""
+	return _basic_blocker(s)
+
+
+## Companions at the base who could go out right now.
+func free_companions() -> int:
+	var n := 0
+	for x in gs.survivors:
+		if not x.is_hero and x.at_base and _basic_blocker(x) == "":
+			n += 1
+	return n
+
+
+func _basic_blocker(s: Survivor) -> String:
 	if s.amputated:
 		return "REASON_AMPUTATED"
 	if not s.is_active():
@@ -85,7 +104,7 @@ func dispatch_blocker(lid: String, ids: Array) -> String:
 	for s in gs.survivors:
 		if s.is_active() and s.at_base:
 			at_base += 1
-	if at_base - ids.size() < 1:
+	if at_base - ids.size() < 1 and not gs.is_alone():
 		return "REASON_KEEP_ONE"
 	for sid: int in ids:
 		var s: Survivor = gs._survivor(sid)

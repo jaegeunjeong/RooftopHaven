@@ -108,13 +108,19 @@ func _open(item: Dictionary) -> void:
 	var ev: Dictionary = GameData.events[item["event"]]
 	var choices: Array[Dictionary] = []
 	for c: Dictionary in ev["choices"]:
-		if not available(c, e):
-			continue
-		choices.append({"id": c["id"], "text": c["text"], "chance": chance(c, e), "default": c.get("default", false)})
+		var open := available(c, e)
+		# choices the team can't take are still shown, locked, with what was missing (3.0.7)
+		choices.append({"id": c["id"], "text": c["text"], "chance": chance(c, e) if open else 0.0,
+				"default": c.get("default", false), "locked": not open, "needs": _needs_text(c)})
 	pending = {"exp_id": item["exp_id"], "event": item["event"], "title": ev["title"], "line": ev["line"],
 			"choices": choices, "left": float(rules().get("response_seconds", 5)),
 			"total": float(rules().get("response_seconds", 5)),
 			"location": e["location"]}
+	# the crafter is out with another team: nobody at the base radio, the team decides alone
+	if gs.hero_away() and not _hero_in(e):
+		gs.warn("WARN_NO_RADIO", null, {"place": GameData.display_name(GameData.locations[e["location"]])})
+		expire()
+		return
 	asked.emit(pending)
 
 
@@ -170,6 +176,9 @@ func chance(c: Dictionary, e: Dictionary) -> float:
 func answer(choice_id: String) -> void:
 	if pending.is_empty():
 		return
+	for c: Dictionary in pending["choices"]:
+		if c["id"] == choice_id and c.get("locked", false):
+			return
 	_resolve(choice_id, false)
 
 
@@ -179,10 +188,13 @@ func expire() -> void:
 		return
 	var def := ""
 	for c: Dictionary in pending["choices"]:
-		if c["default"]:
+		if c["default"] and not c.get("locked", false):
 			def = c["id"]
-	if def == "" and not pending["choices"].is_empty():
-		def = pending["choices"][0]["id"]
+	if def == "":
+		for c: Dictionary in pending["choices"]:
+			if not c.get("locked", false):
+				def = c["id"]
+				break
 	var e := _exp(int(pending["exp_id"]))
 	if e.has("contact"):
 		gs.contacts.change_trust(String(e["contact"]), "no_answer")
@@ -299,6 +311,24 @@ func _apply(e: Dictionary, eff: Dictionary, result: Dictionary) -> String:
 	if chain is Dictionary and rng.randf() < float(chain.get("chance", 0)):
 		return String(chain["event"])
 	return ""
+
+
+## "crowbar" / "runner" requirement of a choice as display text ("" if none).
+func _needs_text(c: Dictionary) -> String:
+	var req: Variant = c.get("requires")
+	if req is Dictionary:
+		if req.has("item"):
+			return GameData.display_name(GameData.item(req["item"]))
+		if req.has("job"):
+			return GameData.display_name(GameData.job(req["job"]))
+	return ""
+
+
+func _hero_in(e: Dictionary) -> bool:
+	for s in gs.expeditions.members_of(e):
+		if s.is_hero:
+			return true
+	return false
 
 
 func tr_text(key: String) -> String:

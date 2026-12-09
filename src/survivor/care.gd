@@ -226,27 +226,152 @@ func bite(s: Survivor) -> void:
 	gs.warn("WARN_BITTEN", s)
 
 
-## Every minute for a bitten survivor: amputate when the nurse has the kit, or turn.
+## Every minute for a bitten survivor: they turn unless the nurse amputates in time (a treatment, see below).
 func tick_bite(s: Survivor) -> void:
 	if s.bitten_minutes < 0:
 		return
 	s.bitten_minutes += 1
 	var b: Dictionary = cfg()["bite"]
-	if s.at_base and s.bitten_minutes % 60 == 0:
-		var am: Dictionary = b["amputate"]
-		if _someone(s, String(am["who"])) != null:
-			var pay := _resolve_items(am["items"])
-			if not pay.is_empty():
-				for id: String in pay:
-					gs.take_item(id, int(pay[id]))
-				s.bitten_minutes = -1
-				s.amputated = true
-				s.max_health = max(0.0, s.max_health - float(cfg()["max_health_loss"]))
-				s.health = min(s.health, s.max_health)
-				gs.warn("WARN_AMPUTATED", s)
-				return
 	if s.bitten_minutes >= int(float(b["hours"]) * 60.0):
 		s.bitten_minutes = -1
 		gs.turned_bonus += int(b["turned_strength"])
 		gs.warn("WARN_TURNED", s)
 		die(s, "CAUSE_TURNED")
+
+
+# ------------------------------------------------------------------ treatment (3.0.7)
+# Treating the hurt is a job the player orders, not something that happens on
+# its own: the card says what is needed, the player presses "treat", and the
+# nurse (or the crafter) walks over and spends a while on it.
+
+const TREAT := {
+	"bandage": {"items": {"bandage": 1}, "minutes": 15, "who": "any"},
+	"splint": {"items": {"splint": 1}, "minutes": 30, "who": "medic"},
+	"disinfectant": {"items": {"disinfectant": 1}, "minutes": 20, "who": "medic"},
+	"antibiotics": {"items": {"antibiotics": 1}, "minutes": 10, "who": "medic"},
+	"amputate": {"items": {"splint": 1, "bandage": 2, "disinfectant": 1}, "minutes": 60, "who": "nurse"},
+}
+
+
+## What this survivor needs next, or {} if nothing (or nothing more today).
+## {"what", "items", "minutes", "who", "step", "steps"}
+func need(s: Survivor) -> Dictionary:
+	if not s.is_active():
+		return {}
+	var what := ""
+	var step := 0
+	var steps := 0
+	if s.bitten_minutes >= 0:
+		what = "amputate"
+	else:
+		match s.injury:
+			"light":
+				what = "bandage"
+			"serious":
+				if not s.splinted:
+					what = "splint"
+			"infected":
+				steps = int(GameData.injuries["infected"]["cure"]["disinfectant_days"])
+				step = s.disinfect_doses + 1
+				if gs.count("antibiotics") > 0:
+					what = "antibiotics"
+				elif s.last_dose_day != GameClock.day:
+					what = "disinfectant"
+	if what == "":
+		return {}
+	var out: Dictionary = TREAT[what].duplicate(true)
+	out["what"] = what
+	out["step"] = step
+	out["steps"] = steps
+	return out
+
+
+## "" when it can be queued now, otherwise why not.
+func treat_blocker(s: Survivor) -> String:
+	var n := need(s)
+	if n.is_empty():
+		return "REASON_NOT_BUILDABLE"
+	if not s.at_base:
+		return "REASON_NOT_AT_BASE"
+	for t: Dictionary in gs.tasks:
+		if t["kind"] == "treat" and int(t["sid"]) == s.id:
+			return "REASON_BUILT_MAX"
+	var m: String = gs._missing(n["items"])
+	if m != "":
+		return m
+	if _medic_for(s, String(n["who"])) == null:
+		return "REASON_NO_MEDIC:" + String(n["who"])
+	return ""
+
+
+func queue_treat(s: Survivor) -> bool:
+	if treat_blocker(s) != "":
+		return false
+	var n := need(s)
+	for id: String in n["items"]:
+		gs.take_item(id, int(n["items"][id]))
+	var t := {"kind": "treat", "id": String(n["what"]), "sid": s.id, "spent": n["items"], "fuel": "",
+			"total": float(n["minutes"]), "done": 0.0, "worker": 0}
+	gs.tasks.insert(0, t)   # the hurt come first
+	gs.queue_changed.emit()
+	gs.inventory_changed.emit()
+	return true
+
+
+## Can this worker do this treatment? (0 = no)
+func treat_mult(w: Survivor, t: Dictionary) -> float:
+	if int(t["sid"]) == w.id:
+		return 0.0
+	var who := String(TREAT.get(String(t["id"]), {}).get("who", "any"))
+	var medic := w.job == "nurse" or w.job == "doctor"
+	match who:
+		"nurse":
+			return 1.0 if medic else 0.0
+		"medic":
+			return 1.0 if medic or w.is_hero else 0.0
+	return 1.0 if medic or w.is_hero else 0.7
+
+
+## Someone at the base who could do it (ignoring whether they are busy).
+func _medic_for(s: Survivor, who: String) -> Survivor:
+	for x in gs.survivors:
+		if x == s or not x.is_active() or not x.at_base:
+			continue
+		var medic: bool = x.job == "nurse" or x.job == "doctor"
+		if who == "nurse" and medic or who == "medic" and (medic or x.is_hero) or who == "any":
+			return x
+	return null
+
+
+func finish_treat(t: Dictionary, worker: Survivor) -> void:
+	var s: Survivor = gs._survivor(int(t["sid"]))
+	if s == null or not s.is_alive():
+		return
+	var what := String(t["id"])
+	var heal_mult: float = float(GameData.job("nurse").get("treat_mult", 1.0)) if worker and (worker.job == "nurse" or worker.job == "doctor") else 1.0
+	var item_name: String = GameData.display_name(GameData.item(what)) if GameData.items.has(what) else TranslationServer.translate("TREAT_AMPUTATE")
+	match what:
+		"bandage":
+			if s.injury == "light":
+				s.injury = ""
+			s.health = min(s.max_health, s.health + float(GameData.item("bandage").get("health", 15)) * heal_mult)
+		"splint":
+			s.splinted = true
+		"disinfectant":
+			s.last_dose_day = GameClock.day
+			s.disinfect_doses += 1
+			if s.disinfect_doses >= int(GameData.injuries["infected"]["cure"]["disinfectant_days"]):
+				s.injury = ""
+				gs.warn("WARN_CURED", s)
+		"antibiotics":
+			if s.injury == "infected":
+				s.injury = ""
+				gs.warn("WARN_CURED", s)
+		"amputate":
+			s.bitten_minutes = -1
+			s.amputated = true
+			s.max_health = max(0.0, s.max_health - float(cfg()["max_health_loss"]))
+			s.health = min(s.health, s.max_health)
+			gs.warn("WARN_AMPUTATED", s)
+			return
+	gs.warn("WARN_TREATED_BY", s, {"who": TranslationServer.translate(worker.name_key) if worker else "-", "item": item_name})

@@ -32,8 +32,8 @@
 			"cloth_bag": 3
 		},
 		"inventory": {
-			"canned_food": 12,
-			"bottled_water": 12,
+			"canned_food": 8,
+			"bottled_water": 8,
 			"dirty_water": 4,
 			"scrap": 6,
 			"wood": 6,
@@ -57,7 +57,7 @@
 		"companion_build_mult": 0.7,
 		"life_craft_mult": 0.667,
 		"delegate_mult": 0.8,
-		"raid_victim_mult_with_2_guards": 0.5
+		"raid_victim_mult": 1.5
 	},
 	"gear": {
 		"slots": [

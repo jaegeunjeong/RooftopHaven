@@ -262,12 +262,12 @@ CONFIG = dict(
                survivors=[dict(name='', job='crafter', hero=True), dict(name=name('NAME_HARIN', 'Harin', '하린'), job='runner'),
                           dict(name=name('NAME_SEOYEON', 'Seoyeon', '서연'), job='nurse'), dict(name=name('NAME_MINJUN', 'Minjun', '민준'), job='civilian')],
                equip=dict(cloth_bag=3),   # the three companions start with a cloth bag on
-               inventory=dict(canned_food=12, bottled_water=12, dirty_water=4, scrap=6, wood=6, cloth=4, plastic=3, fuel=3, cloth_bag=3),
+               inventory=dict(canned_food=8, bottled_water=8, dirty_water=4, scrap=6, wood=6, cloth=4, plastic=3, fuel=3, cloth_bag=3),
                hero_names=[name('HERO_NAME_1', 'Jaeho', '재호'), name('HERO_NAME_2', 'Yuna', '유나'), name('HERO_NAME_3', 'Taegyu', '태규'),
                            name('HERO_NAME_4', 'Sora', '소라'), name('HERO_NAME_5', 'Dongha', '동하'), name('HERO_NAME_6', 'Eunji', '은지')]),
     # 04-15: one crafter does the making, companions help (2026-11-30)
     hero=dict(build_setup_minutes=30, build_help_mult=1.5, companion_build_mult=0.7, life_craft_mult=0.667, delegate_mult=0.8,
-              raid_victim_mult_with_2_guards=0.5),
+              raid_victim_mult=1.5),   # 3.0.7: the workshop is hit first (x1.5 more with under two guards)
     gear=dict(slots=['weapon', 'clothing', 'bag', 'tool'], bag_extra_slot='tool2', wear_per_trip=1, broken_warn_at=2,
               bagless_slots=4, repair=dict(cost_mult=0.5, time_mult=0.5, max_loss=0.2, max_repairs=3)),
     collapse=dict(
@@ -360,9 +360,9 @@ CATEGORY_NAMES = {k: name('CAT_' + k.upper(), en, ko) for k, en, ko in [
     ('smoked', 'Smoking', '훈제'), ('repair', 'Repairs', '수리'), ('salvage', 'Salvage', '해체')]}
 NIGHT = dict(
     raid_check_hour=22,
-    infected=dict(chance_per_trace=0.05, chance_max=0.9, base_chance_by_day=[[1, 5, 0.20], [6, 30, 0.35]], rain_mult=0.5,
-                  strength_by_day=[[1, 2, 2], [3, 5, 3], [6, 7, 5], [8, 10, 7], [11, 15, 8], [16, 20, 10], [21, 25, 12], [26, 30, 14]], strength_per_5_trace=1,
-                  final_night_bonus=4),
+    infected=dict(chance_per_trace=0.05, chance_max=0.9, base_chance_by_day=[[1, 5, 0.30], [6, 30, 0.45]], rain_mult=0.5,
+                  strength_by_day=[[1, 2, 2], [3, 5, 4], [6, 7, 6], [8, 10, 8], [11, 15, 8], [16, 20, 10], [21, 25, 12], [26, 30, 14]], strength_per_5_trace=1,
+                  final_night_bonus=6),   # 3.0.7 harder: chance +10%p, days 3-10 +1, final +6, raid hurts more
     raiders=dict(first_day=[8, 9], interval_days=[4, 6], strength_by_day=[[6, 10, 7], [11, 15, 8], [16, 20, 10], [21, 25, 13], [26, 30, 15]]),
     warning=dict(guard_minutes=60),
     night_work=dict(needs_light=True, until_hour=2),
@@ -370,13 +370,13 @@ NIGHT = dict(
     outcomes=[
         dict(min_margin=2, result='perfect', trace=-2),
         dict(min_margin=0, result='held', guard_light_injury=0.3, defense_durability=-1, guard_health=-5),
-        dict(min_margin=-2, result='partial', guard_injury=0.6, serious_share=0.25, infected_break_facilities=1, raider_steal=0.10, victim_health=-15),
-        dict(min_margin=-99, result='breach', serious_injuries=[1, 2], storage_loss=0.25, break_facilities=[1, 2], morale=-10, victim_health=-35)],
+        dict(min_margin=-2, result='partial', guard_injury=0.6, serious_share=0.25, infected_break_facilities=1, raider_steal=0.10, victim_health=-20),
+        dict(min_margin=-99, result='breach', serious_injuries=[1, 2], storage_loss=0.25, break_facilities=[1, 2], morale=-10, victim_health=-50)],
     trace=dict(range=[0, 20], morning_decay=3, rain_extra_decay=2,
                sources=dict(fire_at_night=1, build=1, cooks_3_per_day=1, rat_trap_per_day=1, rotten_food_per_day=1, night_return=1, smash_choice=2)),
 )
 INJURIES = dict(
-    light=dict(work_mult=0.9, heals_days=3, infection_chance_per_day=0.15, treatment='bandage'),
+    light=dict(work_mult=0.9, heals_days=3, infection_chance_per_day=0.3, treatment='bandage'),
     serious=dict(work_mult=0.5, no_expedition=True, health_per_hour=-0.5, first_aid='splint', heals_days_with_splint=5,
                  infection_after_hours=24, infection_chance=0.5),
     infected=dict(health_per_hour=-1, sleep_gain_mult=0.5, cure=dict(disinfectant_days=3), collapse_after_days=3),
@@ -393,7 +393,37 @@ SCORE = dict(per_day=100, win=3000, signal=500, per_boarded=500, per_joined=200,
 
 CONFIG['categories'] = CATEGORY_NAMES
 UI = [
-    ('REASON_HERO_STAYS', 'The crafter never leaves the roof', '주인공은 옥상을 떠나지 않음'),
+    ('REASON_HERO_STAYS', 'The crafter only goes when fewer than two companions can', '동료가 2명 이상 갈 수 있으면 주인공은 남는다'),
+    ('REASON_HERO_AWAY', 'The crafter is out: nobody on the radio', '주인공이 외출 중이라 무전을 쓸 수 없다'),
+    ('REASON_NOT_AT_BASE', 'Not at the base', '거점에 없음'),
+    ('REASON_NO_MEDIC_NURSE', 'Needs a nurse or doctor', '간호사나 의사가 필요'),
+    ('REASON_NO_MEDIC_MEDIC', 'Needs a nurse, doctor or the crafter', '간호사·의사·주인공이 필요'),
+    ('REASON_NO_MEDIC_ANY', 'Nobody to do it', '할 사람이 없음'),
+    ('TASK_TREAT', 'Treat {name} ({item})', '{name} 치료 ({item})'),
+    ('TREAT_AMPUTATE', 'amputation', '절단'),
+    ('WARN_NEEDS_TREAT', '{name} needs treating: {item}', '{name} 치료 필요: {item}'),
+    ('WARN_TREATED_BY', '{who} treated {name} ({item})', '{who}이(가) {name}을(를) 치료했다 ({item})'),
+    ('WARN_NO_RADIO', 'Radio call from the {place} team: nobody at the base to answer, they decide alone', '{place} 팀 무전: 거점에 받을 사람이 없어 팀이 알아서 판단했다'),
+    ('WARN_CANT_WAKE', 'The crafter is out: nobody to wake everyone', '주인공이 없어 모두 깨울 수 없다'),
+    ('ALERT_NO_HERO', 'The crafter is out: only those on watch will fight', '주인공이 외출 중이라 경비만 싸운다'),
+    ('HERO_AWAY_BANNER', '{name} is out ({place}, {left}): no crafting, no radio, no waking', '{name} 외출 중 ({place}, {left}): 제작 멈춤 · 무전 못 받음 · 깨우기 불가'),
+    ('RADIO_LOCKED', 'needs {item}', '{item} 필요'),
+    ('MAKE_IT', 'Make {item}', '{item} 만들기'),
+    ('USES', 'For', '쓰임'),
+    ('USE_BUILD', 'build {list}', '짓기 {list}'),
+    ('USE_CRAFT', 'craft {list}', '제작 {list}'),
+    ('USE_RADIO', 'radio: {list}', '무전: {list}'),
+    ('USE_SLOT', '{slot} slot', '{slot} 칸'),
+    ('USE_GUARD', 'guard +{n}', '경비 +{n}'),
+    ('USE_EXP', 'helps on expeditions', '원정에 도움'),
+    ('USE_RAID', 'weakens a raid', '습격 약하게'),
+    ('USE_SLEEP', 'a bed', '잠자리'),
+    ('USE_TREAT', 'treatment', '치료'),
+    ('USE_RESCUE', 'saving the fallen', '쓰러진 사람 살리기'),
+    ('CARE_NEEDS', 'Needs {item}', '치료 필요: {item}'),
+    ('CARE_TREAT', 'Treat', '치료하기'),
+    ('CARE_QUEUED', 'in the queue', '대기열에 있음'),
+    ('CARE_DONE_TODAY', 'Infected: dosed today ({n}/{m})', '감염: 오늘 치료함 ({n}/{m})'),
     ('REASON_AMPUTATED', "Can't go out any more", '더는 원정을 못 감'),
     ('REASON_RISKY', "They won't go there without gear", '장비 없이는 거기 안 간다'),
     ('REASON_PREPAY', 'Wants {item} first', '{item}을(를) 먼저 원한다'),

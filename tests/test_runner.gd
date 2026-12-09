@@ -28,6 +28,8 @@ func _ready() -> void:
 	_test_bite()
 	_test_recruit_and_delegate()
 	_test_alone_radio()
+	_test_hero_out()
+	_test_item_uses()
 	_test_scripted_player()
 	_test_scripted_player(true)
 	print("TESTS: %s (%d failed)" % ["PASS" if _fails == 0 else "FAIL", _fails])
@@ -243,22 +245,36 @@ func _test_recall_and_rules() -> void:
 func _test_injuries() -> void:
 	print("injuries")
 	_reset(33)
-	var s: Survivor = GameState.survivors[0]
+	GameClock.hour = 9
+	var s: Survivor = GameState.survivors[1]
 	GameState.add_item("bandage", 1)
 	GameState.injure(s, "light")
-	_check(s.injury == "" and GameState.count("bandage") == 0, "a bandage in the storeroom treats a light injury at once")
+	_check(s.injury == "light" and GameState.count("bandage") == 1, "treatment is not automatic any more (3.0.7)")
+	var n: Dictionary = GameState.care.need(s)
+	_check(String(n.get("what", "")) == "bandage", "the card asks for a bandage")
+	_check(GameState.care.queue_treat(s) and GameState.count("bandage") == 0, "ordered: the bandage is set aside")
+	_check(GameState.tasks[0]["kind"] == "treat", "treatment goes to the front of the queue")
+	_run_minutes(20)
+	_check(s.injury == "", "the nurse treated the light injury in about 15 minutes")
 	GameState.injure(s, "serious")
 	_check(s.injury == "serious" and not s.splinted, "serious injury with no splint")
 	var hp := s.health
 	_run_minutes(120)
 	_check(s.health < hp, "an untreated serious injury drains health")
+	_check(GameState.care.treat_blocker(s).begins_with("REASON_NEED_ITEM:splint"), "no splint: the card says so (and offers to make one)")
 	GameState.add_item("splint", 1)
-	_run_minutes(60)
-	_check(s.splinted, "a splint is used as soon as one is in the storeroom")
-	var t := GameState._survivor(2)
+	GameState.care.queue_treat(s)
+	_run_minutes(40)
+	_check(s.splinted, "the splint is put on when ordered")
+	var t := GameState._survivor(4)
 	GameState.injure(t, "infected")
 	GameState.add_item("disinfectant", 3)
-	_run_minutes(3 * 24 * 60)
+	for d in 3:
+		GameClock.hour = 9
+		GameClock.minute = 0
+		_check(GameState.care.queue_treat(t), "day %d: disinfectant ordered" % (d + 1))
+		_check(not GameState.care.queue_treat(t), "only one dose a day")
+		_run_minutes(24 * 60)
 	_check(t.injury == "", "three days of disinfectant cure an infection")
 
 
@@ -267,9 +283,9 @@ func _test_raids() -> void:
 	_reset(34)
 	var R: Raids = GameState.raids
 	var rain_mult := 0.5 if GameState.weather_today() == "rain" else 1.0
-	_check(is_equal_approx(R.chance_tonight(), 0.2 * rain_mult), "day 1 base chance 20%% (%.2f)" % R.chance_tonight())
+	_check(is_equal_approx(R.chance_tonight(), 0.3 * rain_mult), "day 1 base chance 30%% (%.2f)" % R.chance_tonight())
 	GameState.trace = 6
-	_check(is_equal_approx(R.chance_tonight(), 0.5 * rain_mult), "trace 6 adds 30%% (%.2f)" % R.chance_tonight())
+	_check(is_equal_approx(R.chance_tonight(), 0.6 * rain_mult), "trace 6 adds 30%% (%.2f)" % R.chance_tonight())
 	_check(R.strength_tonight() == 3, "day 1 strength 2 + 1 for 5 trace (%d)" % R.strength_tonight())
 	_check(R.defense() == 0, "nobody on watch and no barricade: defense 0")
 	var civ: Survivor = GameState.survivors[3]
@@ -340,7 +356,7 @@ func _test_scripted_player(careless: bool = false) -> void:
 	print("    wins %d/30, deaths %d, raids %d %s, facilities standing at the end %.1f/run, broken %d, storeroom raided %d" % [
 			stats["wins"], stats["deaths"], stats["raids"], str(outcomes), stats["built"] / 30.0, stats["broken"], stats["lost"]])
 	if careless:
-		_check(stats["wins"] >= 5, "even a careless player sometimes makes it (%d)" % stats["wins"])
+		_check(stats["wins"] >= 5 and stats["wins"] <= 24, "a careless player makes it sometimes, not always (%d)" % stats["wins"])
 	else:
 		_check(stats["wins"] >= 12, "a plain strategy survives at least 12 of 30 runs (%d)" % stats["wins"])
 	_careless = false
@@ -387,6 +403,17 @@ func _bot_turn() -> void:
 			continue
 		if not gs.raids.all_awake:
 			gs.set_guard(s, s.job == "civilian" or (s.job != "runner" and not s.is_hero and s.at_base and GameClock.day >= 5))
+		# treat the hurt (the careless player forgets)
+		if s.is_active() and s.at_base and not GameState.care.need(s).is_empty():
+			if GameState.care.treat_blocker(s) == "":
+				GameState.care.queue_treat(s)
+			else:
+				var b: String = GameState.care.treat_blocker(s)
+				if b.begins_with("REASON_NEED_ITEM:"):
+					var want := b.split(":")[1]
+					for rid: String in GameData.recipes:
+						if Dictionary(GameData.recipes[rid].get("output", {})).has(want):
+							GameState.queue_craft(rid)
 		# hand out what the crafter made, and send worn pieces back for repair
 		if s.at_base and s.is_active() and not s.is_hero:
 			for slot: String in ["weapon", "clothing", "tool"]:
@@ -682,7 +709,10 @@ func _test_bite() -> void:
 	GameState.add_item("splint", 1)
 	GameState.add_item("bandage", 2)
 	GameState.add_item("disinfectant", 1)
-	_run_minutes(61)
+	GameClock.hour = 9
+	_check(GameState.care.need(civ).get("what", "") == "amputate", "a bite needs amputating")
+	GameState.care.queue_treat(civ)
+	_run_minutes(65)
 	_check(civ.amputated and civ.bitten_minutes == -1 and civ.is_active(), "the nurse amputates: alive, one arm")
 	_check(GameState.expeditions.member_blocker(civ) == "REASON_AMPUTATED", "no more expeditions after that")
 	var run := _by_job("runner")
@@ -783,3 +813,46 @@ func _test_alone_radio() -> void:
 	var got_id: String = o["get"].keys()[0]
 	var before := GameState.count(got_id)
 	_check(C.trade() and GameState.count(got_id) == before + int(o["get"][got_id]), "traded with the other base")
+
+
+func _test_hero_out() -> void:
+	print("the crafter goes out when hands are short")
+	_reset(70)
+	var X: Expeditions = GameState.expeditions
+	_check(X.member_blocker(_hero()) == "REASON_HERO_STAYS", "three companions free: the crafter stays")
+	_by_job("civilian").injury = "serious"
+	_by_job("nurse").stamina = 10.0
+	_check(X.free_companions() == 1 and X.member_blocker(_hero()) == "", "only one companion can go: the crafter may go")
+	GameClock.hour = 8
+	GameState.add_item("scrap", 5)
+	GameState.queue_craft("iron_pipe")
+	_check(X.dispatch("convenience_store", [_hero().id, _by_job("runner").id]), "crafter and runner set out")
+	_check(GameState.hero_away(), "the crafter is away")
+	_run_minutes(10)
+	_check(int(GameState.tasks[0]["worker"]) == 0, "nobody makes the iron pipe while the crafter is out")
+	# another team's radio call goes unanswered
+	var seen := {"asked": 0}
+	var on_ask := func(_p: Dictionary) -> void: seen["asked"] += 1
+	GameState.radio_asked.connect(on_ask)
+	var fake := {"id": 99, "location": "clothing_mall", "members": [], "gear": {}, "total": 300.0, "elapsed": 0.0,
+			"recalled": false, "return_left": 0.0, "log": [], "loot_fraction": 1.0}
+	X.active.append(fake)
+	GameState.radio.trigger(fake, "horde")
+	_check(seen["asked"] == 0 and GameState.radio.pending.is_empty(), "another team's call: nobody at the base radio, the team decides")
+	X.active.erase(fake)
+	GameState.radio_asked.disconnect(on_ask)
+	GameState.raids.wake_all()
+	_check(not GameState.raids.all_awake, "nobody can wake everyone while the crafter is out")
+	_run_minutes(6 * 60)
+	_check(_hero().at_base, "back home")
+	_check(not GameState.hero_away(), "the crafter is back at the base")
+
+
+func _test_item_uses() -> void:
+	print("what things are for")
+	var main: Node = load("res://src/main/main.gd").new()
+	var uses: PackedStringArray = main.call("_item_uses", "hammer")
+	_check(not uses.is_empty(), "the hammer lists what it builds (%s)" % ", ".join(uses))
+	uses = main.call("_item_uses", "crowbar")
+	_check(uses.size() >= 2, "the crowbar: radio choice and rescue (%s)" % ", ".join(uses))
+	main.free()

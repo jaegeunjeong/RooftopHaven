@@ -2,7 +2,7 @@
 	"light": {
 		"work_mult": 0.9,
 		"heals_days": 3,
-		"infection_chance_per_day": 0.15,
+		"infection_chance_per_day": 0.3,
 		"treatment": "bandage"
 	},
 	"serious": {

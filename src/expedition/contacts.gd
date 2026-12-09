@@ -105,6 +105,8 @@ func tick() -> void:
 func send_blocker(cid: String, lid: String, lend: String) -> String:
 	if not gs.is_alone():
 		return "REASON_NOT_BUILDABLE"
+	if gs.hero_away():
+		return "REASON_HERO_AWAY"
 	if cid == "" or not today.has(cid):
 		return "REASON_PICK_CONTACT"
 	var hrs: Array = cfg()["hours"]
