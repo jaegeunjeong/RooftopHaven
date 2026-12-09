@@ -1111,8 +1111,10 @@ func _refresh_night() -> void:
 				continue
 			var cb := CheckBox.new()
 			cb.text = tr(s.name_key)
-			cb.button_pressed = s.guard
+			cb.button_pressed = s.guard or s.guard_wanted
 			cb.disabled = not s.at_base
+			if not s.at_base and s.guard_wanted:
+				cb.tooltip_text = tr("GUARD_KEPT")
 			var sid := s.id
 			cb.toggled.connect(func(on: bool) -> void: GameState.set_guard(GameState._survivor(sid), on))
 			row.add_child(cb)

@@ -28,6 +28,8 @@ var splinted: bool = false          # serious injury given first aid
 var disinfect_doses: int = 0        # infected: doses taken (3 cures)
 var last_dose_day: int = 0
 var guard: bool = false             # stays up on night watch (22:00-04:00)
+## The player's watch choice; it outlasts trips and collapses (12/9: "don't untick my guard").
+var guard_wanted: bool = false
 var expedition_id: int = 0          # 0 = at the base
 var carried_food: int = 0           # rations packed for an expedition
 var carried_water: int = 0          # bottles packed for an expedition

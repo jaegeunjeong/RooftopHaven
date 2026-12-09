@@ -127,6 +127,7 @@ func try_revive(s: Survivor) -> void:
 
 func _bring_back(s: Survivor, rescuer: Survivor, pay: Dictionary) -> void:
 	s.life = Survivor.Life.OK
+	s.guard = s.guard_wanted and s.at_base
 	var hp := float(cfg()["revive_health"])
 	if int(gs.built.get("infirmary_bed", 0)) > 0:
 		hp = float(cfg()["revive_health_infirmary"])

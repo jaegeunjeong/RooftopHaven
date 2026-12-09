@@ -497,6 +497,7 @@ func _finish(e: Dictionary) -> void:
 			s.activity = Survivor.Activity.REST
 		if s.life == Survivor.Life.COLLAPSED:
 			gs._try_revive(s)
+		s.guard = s.guard_wanted and s.is_active()  # back on watch as the player left it
 	stock[lid] = max(float(rules().get("depletion_floor", 0.3)), stock_of(lid) - float(rules().get("depletion_per_visit", 0.2)) * max(frac, 0.25))
 	var auto: Dictionary = GameData.config["auto"]
 	if GameClock.hour >= int(auto["sleep_from_hour"]) or GameClock.hour < int(auto["wake_hour"]):

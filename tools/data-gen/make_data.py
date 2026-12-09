@@ -422,6 +422,7 @@ UI = [
     ('USE_RESCUE', 'saving the fallen', '쓰러진 사람 살리기'),
     ('CARE_NEEDS', 'Needs {item}', '치료 필요: {item}'),
     ('EFFECT', 'Does', '효과'),
+    ('GUARD_KEPT', 'Back on watch when home', '돌아오면 다시 경비'),
     ('STOCK_FOOD', 'Food & water', '음식·물'),
     ('STOCK_MATERIAL', 'Materials', '제작 재료'),
     ('STOCK_MEDICAL', 'Medical', '의약품'),

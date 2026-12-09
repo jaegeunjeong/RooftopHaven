@@ -979,7 +979,8 @@ func _on_watch(hour: int) -> bool:
 
 
 func set_guard(s: Survivor, on: bool) -> void:
-	s.guard = on and s.is_active()
+	s.guard = on and s.is_active() and s.at_base
+	s.guard_wanted = on
 	night_changed.emit()
 
 

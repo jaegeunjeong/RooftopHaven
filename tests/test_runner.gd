@@ -865,6 +865,17 @@ func _test_item_uses() -> void:
 	var cost_txt: String = main.call("_cost_text", {"scrap": have + 1, "wood": 0}, true)
 	_check(cost_txt.contains("\u0001") and cost_txt.contains("%d/%d" % [have, have + 1]), "only the short ingredient is marked (%s)" % cost_txt.replace("\u0001", "<").replace("\u0002", ">"))
 	_check(cost_txt.count("\u0001") == 1, "the one we have is not marked")
+	print("the watch stays ticked")
+	GameState.new_run(0, "T")
+	var w: Survivor = GameState._survivor(2)
+	GameState.set_guard(w, true)
+	for i in 60 * 30:
+		GameClock._advance_minute()
+	_check(w.guard, "still on watch after a day and a night")
+	GameState.expeditions.dispatch("convenience_store", [w.id])
+	_check(not w.guard and w.guard_wanted, "off watch while away, but remembered")
+	GameState.expeditions._finish(GameState.expeditions.active[0])
+	_check(w.guard, "back on watch when home")
 	print("radio call stops time")
 	GameClock.radio_hold = true
 	var before := [GameClock.day, GameClock.hour, GameClock.minute]
