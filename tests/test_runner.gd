@@ -861,6 +861,10 @@ func _test_item_uses() -> void:
 	_check(not fx.is_empty(), "the rat trap says what it does (%s)" % ", ".join(fx))
 	fx = main.call("_facility_effects", "can_alarm")
 	_check(not fx.is_empty(), "the can alarm says what it does (%s)" % ", ".join(fx))
+	var have := GameState.count("scrap")
+	var cost_txt: String = main.call("_cost_text", {"scrap": have + 1, "wood": 0}, true)
+	_check(cost_txt.contains("\u0001") and cost_txt.contains("%d/%d" % [have, have + 1]), "only the short ingredient is marked (%s)" % cost_txt.replace("\u0001", "<").replace("\u0002", ">"))
+	_check(cost_txt.count("\u0001") == 1, "the one we have is not marked")
 	print("radio call stops time")
 	GameClock.radio_hold = true
 	var before := [GameClock.day, GameClock.hour, GameClock.minute]

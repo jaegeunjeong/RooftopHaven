@@ -488,3 +488,8 @@ FX_TRACE,trace +{n} a day (more raids),흔적 하루 +{n} (습격 확률 ↑)
 STATUS_NIGHT,"Tonight: infected {p}%, strength {st} vs defense {d}",오늘 밤: 감염체 {p}% · 강도 {st} vs 방어 {d}
 STATUS_RAIDERS,+ raiders (strength {st}),+ 약탈자 (강도 {st})
 RADIO_PAUSED,(time stopped),(시간 멈춤)
+STOCK_FOOD,Food & water,음식·물
+STOCK_MATERIAL,Materials,제작 재료
+STOCK_MEDICAL,Medical,의약품
+STOCK_GEAR,Tools & gear,도구·장비
+STOCK_OTHER,Other,기타

@@ -20,6 +20,17 @@ const FACILITY_COLORS := {
 }
 const MUTED := Color(0.62, 0.62, 0.62)
 const BAD := Color(0.90, 0.55, 0.45)
+## Storeroom lines (12/9: food apart from materials).
+const STOCK_GROUPS := [
+	["STOCK_FOOD", ["food", "food_raw", "water", "water_raw"]],
+	["STOCK_MATERIAL", ["material"]],
+	["STOCK_MEDICAL", ["medical"]],
+	["STOCK_GEAR", ["tool", "weapon", "clothing", "bag"]],
+	["STOCK_OTHER", ["consumable", "survival"]],
+]
+## Markers _cost_text puts round a missing ingredient; _add_row turns them red.
+const MISS_ON := "\u0001"
+const MISS_OFF := "\u0002"
 
 @onready var title_label: Label = $UI/TitleLabel
 @onready var clock_label: Label = $UI/ClockLabel
@@ -531,12 +542,17 @@ func _refresh_base() -> void:
 			tr("STORAGE_SLOTS"), GameState.storage_used(), GameState.storage_capacity(),
 			tr("DEFENSE"), GameState.defense_from_facilities(),
 			tr("FOOD_DAYS"), GameState.food_days(), tr("WATER_DAYS"), GameState.water_days()]
-	var parts: PackedStringArray = []
-	for id: String in GameState.inventory:
-		var n := GameState.count(id)
-		if n > 0:
-			parts.append("%s %d" % [GameData.display_name(GameData.item(id)), n])
-	_stock.text = "%s: %s" % [tr("STOREROOM"), ", ".join(parts)]
+	var lines: PackedStringArray = []
+	for group: Array in STOCK_GROUPS:
+		var parts: PackedStringArray = []
+		for id: String in GameState.inventory:
+			var n := GameState.count(id)
+			if n > 0 and String(GameData.item(id).get("category", "")) in group[1]:
+				parts.append("%s %d" % [GameData.display_name(GameData.item(id)), n])
+		if parts.is_empty() and not (group[0] in ["STOCK_FOOD", "STOCK_MATERIAL"]):
+			continue  # empty shelves stay out of the way
+		lines.append("%s: %s" % [tr(group[0]), ", ".join(parts) if not parts.is_empty() else "-"])
+	_stock.text = tr("STOREROOM") + "\n" + "\n".join(lines)
 
 
 func _refresh_build() -> void:
@@ -547,8 +563,8 @@ func _refresh_build() -> void:
 		if f.get("built_at_start", false):
 			continue
 		var hours := float(f.get("build_hours", 2))
-		var cost := _cost_text(f.get("cost", {}))
-		var reqs := ", ".join(Array(f.get("requires", [])).map(func(r: String) -> String: return _thing_name(r)))
+		var cost := _cost_text(f.get("cost", {}), true)
+		var reqs := ", ".join(Array(f.get("requires", [])).map(func(r: String) -> String: return _need_text(r)))
 		var hours_text := str(int(hours)) if is_equal_approx(hours, round(hours)) else str(hours)
 		var detail := "%s · %s%s" % [cost, tr("HOURS_FMT").format({"h": hours_text, "real": _real_time(hours * 60.0)}),
 				("" if reqs == "" else " · " + tr("NEEDS") + " " + reqs)]
@@ -588,11 +604,11 @@ func _refresh_craft() -> void:
 			var r: Dictionary = GameData.recipes[rid]
 			if r.get("station", "") != station:
 				continue
-			var inputs := _cost_text(r.get("inputs", {}))
+			var inputs := _cost_text(r.get("inputs", {}), true)
 			if int(r.get("fuel", 0)) > 0:
 				inputs += " + " + tr("FUEL_OR_WOOD")
 			if r.has("uses_durability"):
-				inputs += " (" + _thing_name(String(r["uses_durability"])) + ")"
+				inputs += " (" + _need_text(String(r["uses_durability"])) + ")"
 			var mins := float(r.get("minutes", 30))
 			var detail := "%s · %s" % [inputs, tr("MINUTES_FMT").format({"m": int(mins), "real": _real_time(mins)})]
 			var title := GameData.display_name(r)
@@ -692,11 +708,19 @@ func _add_row(list: VBoxContainer, title: String, detail: String, blocker: Strin
 	b.disabled = blocker != ""
 	b.pressed.connect(on_press)
 	row.add_child(b)
-	var info := Label.new()
-	info.text = detail if blocker == "" else detail + "\n" + _reason_text(blocker)
-	info.custom_minimum_size = Vector2(226, 0)
+	var info := RichTextLabel.new()
+	info.bbcode_enabled = true
+	info.fit_content = true
+	info.scroll_active = false
 	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	info.add_theme_color_override("font_color", MUTED if blocker == "" else BAD)
+	info.custom_minimum_size = Vector2(226, 0)
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	info.add_theme_color_override("default_color", MUTED)
+	var bad := "[color=#%s]" % BAD.to_html(false)
+	var text := detail.replace("[", "[lb]").replace(MISS_ON, bad).replace(MISS_OFF, "[/color]")
+	if blocker != "" and not ((blocker.begins_with("REASON_NEED_ITEM") or blocker.begins_with("REASON_NEED_TOOL")) and detail.contains(MISS_ON)):
+		text += "\n" + bad + _reason_text(blocker).replace("[", "[lb]") + "[/color]"
+	info.text = text
 	row.add_child(info)
 	var fix := _fix_button(blocker)
 	if fix:
@@ -845,13 +869,24 @@ func _few(list: PackedStringArray) -> String:
 	return "%s, %s +%d" % [list[0], list[1], list.size() - 2]
 
 
-func _cost_text(cost: Dictionary) -> String:
+func _cost_text(cost: Dictionary, mark_missing: bool = false) -> String:
 	if cost.is_empty():
 		return tr("FREE")
 	var parts: PackedStringArray = []
 	for id: String in cost:
-		parts.append("%s %d" % [_thing_name(id), int(cost[id])])
+		var need := int(cost[id])
+		var have := GameState.count(id)
+		if mark_missing and have < need:
+			parts.append("%s%s %d/%d%s" % [MISS_ON, _thing_name(id), have, need, MISS_OFF])
+		else:
+			parts.append("%s %d" % [_thing_name(id), need])
 	return ", ".join(parts)
+
+
+## A tool or facility a build needs, red when the base lacks it.
+func _need_text(id: String) -> String:
+	var ok := GameState.count(id) > 0 or int(GameState.built.get(id, 0)) > 0
+	return _thing_name(id) if ok else MISS_ON + _thing_name(id) + MISS_OFF
 
 
 func _thing_name(id: String) -> String:
