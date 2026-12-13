@@ -3,7 +3,9 @@ Writes layers for the Godot demo (demo/mood/art_b): street.png (far, below), nei
 (lower roofs), roof.png (our roof + facade), emissive PNGs, survivors.png (hero + 3),
 flame.png, props.png and scene.json. Layers are 688x408: the 640x360 screen plus a 24px
 margin so the camera can drift for parallax.
-Usage: python3 scene_b_export.py <out_dir> [--no-pl-props]
+Usage: python3 scene_b_export.py <out_dir> [--no-pl-props] [--wide]
+--wide (2026-12-13, 960x540 demo): the same scene in the middle, with 160px more city on
+each side and 90px above and below (layers 1008x588; scene.json "offset" = [160, 90]).
 --no-pl-props leaves out the workbench, rain collector and campfire ring so the
 PixelLab sprites (M1 comparison, art_c) can stand in their place."""
 import math, random, sys, os, json
@@ -13,9 +15,13 @@ from PIL import Image
 OUT = sys.argv[1]
 NO_PL = '--no-pl-props' in sys.argv
 os.makedirs(OUT, exist_ok=True)
+WIDE = '--wide' in sys.argv
 M = 24
 W, H = 640, 360
-CW, CH = W + 2 * M, H + 2 * M
+OX, OY = (160, 90) if WIDE else (0, 0)
+MX, MY = M + OX, M + OY          # canvas pixel = scene coord + MX/MY
+XL, YT, XR, YB = -MX, -MY, W + MX, H + MY   # scene-coord edges of the canvas
+CW, CH = W + 2 * MX, H + 2 * MY
 rng = random.Random(21)
 OL = (20, 19, 22)
 
@@ -39,8 +45,8 @@ def lighten(c, d): return tuple(int(max(0, min(255, v + d))) for v in c)
 
 
 def _clip(x, y, w, h):
-    x0, y0 = max(0, x + M), max(0, y + M)
-    x1, y1 = min(CW, x + M + w), min(CH, y + M + h)
+    x0, y0 = max(0, x + MX), max(0, y + MY)
+    x1, y1 = min(CW, x + MX + w), min(CH, y + MY + h)
     return x0, y0, x1, y1
 
 
@@ -52,14 +58,14 @@ def rect(x, y, w, h, col, a=1.0):
 
 
 def px(x, y, col, a=1.0):
-    X, Y = x + M, y + M
+    X, Y = x + MX, y + MY
     if 0 <= X < CW and 0 <= Y < CH:
         L.rgb[Y, X] = L.rgb[Y, X] * (1 - a) + C(col) * a
         L.a[Y, X] = 1.0
 
 
 def glow(x, y, col, a=1.0):
-    X, Y = x + M, y + M
+    X, Y = x + MX, y + MY
     if 0 <= X < CW and 0 <= Y < CH:
         L.em[Y, X] = C(col)
         L.em_a[Y, X] = a
@@ -138,28 +144,31 @@ def windows(x, y, w, h, cols, rows, wc=(40, 46, 54), frame=None, lit=(), broken=
 # ============================================================== 1. street (far below)
 street = Layer((30, 32, 34))
 L = street
-noise_fill(-M, -M, CW, CH, (34, 36, 38), 3, 0.03, (46, 48, 48))
+noise_fill(XL, YT, CW, CH, (34, 36, 38), 3, 0.03, (46, 48, 48))
 # top street running east-west, lane markings
-for x in range(-M, W + M, 22):
+for x in range(XL, XR, 22):
     rect(x, 26, 12, 2, (120, 110, 64))
-rect(-M, 6, CW, 3, (66, 66, 62)); rect(-M, 46, CW, 3, (66, 66, 62))   # kerbs
+rect(XL, 6, CW, 3, (66, 66, 62)); rect(XL, 46, CW, 3, (66, 66, 62))   # kerbs
 # alley left, side street right (north-south)
-for y in range(60, H + M, 22):
+for y in range(60, YB, 22):
     rect(600, y, 2, 12, (120, 110, 64))
-rect(586, 50, 3, H, (66, 66, 62))
+rect(586, 50, 3, YB - 50, (66, 66, 62))
 # crosswalk
 for k in range(6):
     rect(560 + k * 6, 10, 3, 34, (128, 128, 120))
 # far side of the top street: facades of buildings across the road (seen from above)
-far_cols = [(-24, 140, (70, 64, 60)), (116, 140, (60, 62, 66)), (256, 120, (74, 68, 58)), (376, 150, (62, 60, 64)),
-            (526, 140, (66, 62, 58))]
+far_cols = ([(-184, 160, (64, 62, 60))] if WIDE else []) + [(-24, 140, (70, 64, 60)), (116, 140, (60, 62, 66)), (256, 120, (74, 68, 58)), (376, 150, (62, 60, 64)),
+            (526, 140, (66, 62, 58))] + ([(666, 160, (72, 66, 60))] if WIDE else [])
 for i, (fx_, fw, col) in enumerate(far_cols):
-    rect(fx_, -M, fw - 4, M + 4, col)
+    rect(fx_, YT, fw - 4, -YT + 4, col)
     rect(fx_, 2, fw - 4, 2, lighten(col, -20))
-    windows(fx_ + 2, -M + 2, fw - 8, M + 2, max(2, fw // 18), 1, lit={(0, 2)} if i == 1 else ({(0, 4)} if i == 3 else set()))
+    windows(fx_ + 2, YT + 2, fw - 8, -YT + 2, max(2, fw // 18), max(1, -YT // 26), lit={(0, 2)} if i == 1 else ({(0, 4)} if i == 3 else set()))
 # rubble, trash bags, puddles, weeds
 for _ in range(90):
     x, y = rng.randrange(-M, W + M), rng.randrange(-M, H + M)
+    px(x, y, rng.choice([(70, 66, 60), (56, 52, 48), (84, 76, 64), (44, 56, 40)]))
+for _ in range(130 if WIDE else 0):   # the extra city round the edges
+    x, y = rng.randrange(XL, XR), rng.randrange(YT, YB)
     px(x, y, rng.choice([(70, 66, 60), (56, 52, 48), (84, 76, 64), (44, 56, 40)]))
 for (cx, cy, r) in [(200, 30, 10), (610, 150, 8), (96, 330, 7), (40, 30, 9)]:
     ellipse(cx, cy, r, max(2, r // 2), (40, 54, 66), 0.9)
@@ -194,22 +203,31 @@ car(94, 330, (60, 80, 60))
 for (x, y) in [(150, 44), (470, 44), (590, 200)]:
     rect(x, y - 2, 2, 2, (90, 92, 96)); rect(x + 2, y, 10, 1, (20, 20, 22))
 # our tall building shades the street to its east and south-east (light from the top-left)
-shadow(528, 52, 40, H + M, 0.45)
+shadow(528, 52, 40, YB - 52, 0.45)
+if WIDE:   # more of the street: a parking lot east, a wreck on the side street, cars far west
+    for k in range(5):
+        rect(690 + k * 24, 300, 1, 120, (90, 88, 80))
+    car(696, 312, (110, 104, 92)); car(744, 318, (60, 70, 90)); car(768, 410, (120, 44, 40), burnt=True)
+    car(594, 420, (88, 96, 88)); car(-150, 14, (96, 96, 100), vertical=False); car(-80, 30, (70, 60, 50), vertical=False, burnt=True)
 st_img = street.rgb * np.array([0.52, 0.56, 0.64])   # darker and bluer: far below, in shade
 
 # ============================================================== 2. neighbours (lower roofs)
 nb = Layer()
 L = nb
 # left neighbour: roof x -24..80, y 96..292 ; facade below
-noise_fill(-M, 96, 104 + M - 0, 196, (78, 74, 70), 4, 0.02, (60, 58, 54))
-for x in range(-M, 80, 16):
+noise_fill(XL, 96, 104 - XL, 196, (78, 74, 70), 4, 0.02, (60, 58, 54))
+for x in range(XL, 80, 16):
     rect(x, 96, 1, 196, (66, 62, 58))
-rect(-M, 90, 104 + M, 6, (100, 96, 90)); rect(-M, 90, 104 + M, 1, (124, 120, 112))
+rect(XL, 90, 104 - XL, 6, (100, 96, 90)); rect(XL, 90, 104 - XL, 1, (124, 120, 112))
 rect(76, 90, 6, 202, (92, 88, 82))
-rect(-M, 292, 106 + M, 6, (84, 80, 76))
-outline(-M - 1, 89, 108 + M, 210)
-rect(-M, 298, 106 + M, H + M - 298, (64, 60, 58))   # facade
-windows(-M, 300, 104 + M, 60, 4, 2, wc=(36, 40, 46), lit={(1, 1)})
+rect(XL, 292, 106 - XL, 6, (84, 80, 76))
+outline(XL - 1, 89, 108 - XL, 210)
+rect(XL, 298, 106 - XL, YB - 298, (64, 60, 58))   # facade
+windows(XL, 300, 104 - XL, 60 + OY, 4 + OX // 26, 2 + OY // 30, wc=(36, 40, 46), lit={(1, 1)})
+if WIDE:   # the far-left part of that roof: a stairwell hut and a ring of sandbags
+    box(-150, 150, 44, 24, 14, (86, 82, 78), (66, 62, 58))
+    for i in range(6):
+        ellipse(-120 + i * 10, 250, 5, 3, (124, 112, 86)); ellipse(-122 + i * 10, 249, 2, 1, (150, 138, 108))
 # water tank on stilts + AC units + tarp + junk
 ellipse(20, 140, 14, 10, (110, 92, 70)); ellipse(20, 138, 12, 8, (132, 112, 86)); ellipse(18, 136, 4, 2, (150, 130, 100))
 for (x, y) in [(8, 152), (30, 152)]:
@@ -219,15 +237,19 @@ rect(36, 236, 30, 20, (60, 92, 118)); rect(36, 236, 30, 1, (90, 122, 148)); outl
 for _ in range(25):
     px(rng.randrange(-20, 74), rng.randrange(100, 288), rng.choice([(120, 110, 90), (90, 70, 50), (60, 60, 60)]))
 # right neighbour: roof x 548..664, y 34..218 (lower, greenish concrete), facade 224..262
-noise_fill(548, 34, 116 + M, 184, (82, 88, 80), 4, 0.02, (66, 72, 64))
-for x in range(548, W + M, 16):
+noise_fill(548, 34, 116 + M + OX, 184, (82, 88, 80), 4, 0.02, (66, 72, 64))
+for x in range(548, XR, 16):
     rect(x, 34, 1, 184, (70, 76, 68))
-rect(542, 28, 122 + M, 6, (104, 108, 100)); rect(542, 28, 122 + M, 1, (126, 130, 122))
+rect(542, 28, 122 + M + OX, 6, (104, 108, 100)); rect(542, 28, 122 + M + OX, 1, (126, 130, 122))
 rect(542, 28, 6, 196, (96, 100, 92))
-rect(542, 218, 122 + M, 6, (88, 92, 84))
-outline(541, 27, 124 + M, 198)
-rect(542, 224, 122 + M, 30, (66, 68, 64))
-windows(542, 224, 122 + M, 30, 5, 1, wc=(34, 40, 46), lit={(0, 3)})
+rect(542, 218, 122 + M + OX, 6, (88, 92, 84))
+outline(541, 27, 124 + M + OX, 198)
+rect(542, 224, 122 + M + OX, 30, (66, 68, 64))
+windows(542, 224, 122 + M + OX, 30, 5 + OX // 24, 1, wc=(34, 40, 46), lit={(0, 3)})
+if WIDE:   # a water tank and laundry on the far end of the right roof
+    ellipse(740, 120, 16, 11, (110, 92, 70)); ellipse(740, 118, 13, 8, (132, 112, 86))
+    for x in range(700, 790):
+        px(x, 70 + int(3 * math.sin((x - 700) / 90 * math.pi)), (40, 40, 40))
 # broken solar panels, dish, a collapsed corner
 for k in range(3):
     rect(566 + k * 22, 60, 18, 26, (40, 56, 84)); rect(566 + k * 22, 60, 18, 1, (80, 100, 130))
@@ -245,7 +267,7 @@ for k in range(8):
     glow(NB_FIRE[0] + rng.randrange(-3, 4), NB_FIRE[1] + rng.randrange(-3, 2), rng.choice([(255, 120, 40), (255, 190, 90)]))
 L = nb
 shadow(548, 34, 22, 190, 0.4)   # our building's shadow on the right neighbour
-shadow(-M, 96, M + 80, 10, 0.25)
+shadow(XL, 96, 80 - XL, 10, 0.25)
 nb_img = nb.rgb * np.array([0.72, 0.75, 0.82])
 
 # ============================================================== 3. our roof + facade
@@ -254,18 +276,21 @@ L = roof
 RX0, RY0, RX1, RY1 = 120, 58, 520, 282
 # facade (front wall, going down out of the screen)
 FY = RY1 + 8
-rect(RX0 - 8, FY, RX1 - RX0 + 16, H + M - FY, (86, 80, 76))
-for y in range(FY, H + M):
-    k = (y - FY) / (H + M - FY)
-    L.rgb[y + M, RX0 - 8 + M:RX1 + 8 + M] *= (1 - 0.45 * k)
+rect(RX0 - 8, FY, RX1 - RX0 + 16, YB - FY, (86, 80, 76))
+for y in range(FY, YB):
+    k = (y - FY) / (YB - FY)
+    L.rgb[y + MY, RX0 - 8 + MX:RX1 + 8 + MX] *= (1 - 0.45 * k)
 rect(RX0 - 8, FY, RX1 - RX0 + 16, 2, (60, 56, 52))
 windows(RX0 - 4, FY + 6, RX1 - RX0 + 8, 30, 12, 1, wc=(32, 38, 44), frame=(60, 56, 54), broken=0.4, boarded=0.3)
 windows(RX0 - 4, FY + 40, RX1 - RX0 + 8, 30, 12, 1, wc=(32, 38, 44), frame=(60, 56, 54), broken=0.4, boarded=0.3)
-rect(RX0 + 30, FY, 3, H, (70, 76, 80))          # drain pipe
+if WIDE:
+    for row in range(1, 4):
+        windows(RX0 - 4, FY + 40 + row * 34, RX1 - RX0 + 8, 30, 12, 1, wc=(32, 38, 44), frame=(60, 56, 54), broken=0.4, boarded=0.3)
+rect(RX0 + 30, FY, 3, YB - FY, (70, 76, 80))          # drain pipe
 for _ in range(60):                               # vines on the facade
-    x = rng.randrange(RX0 + 200, RX0 + 260); y = rng.randrange(FY, H + M)
+    x = rng.randrange(RX0 + 200, RX0 + 260); y = rng.randrange(FY, YB)
     px(x, y, rng.choice([(56, 82, 50), (70, 100, 60), (44, 66, 40)]))
-outline(RX0 - 9, FY - 1, RX1 - RX0 + 18, H + M - FY + 2)
+outline(RX0 - 9, FY - 1, RX1 - RX0 + 18, YB - FY + 2)
 # roof tiles (16px)
 for y in range(RY0, RY1):
     for x in range(RX0, RX1):
@@ -526,7 +551,7 @@ def foot(x, y, w, h, strip=6):
 
 
 data = {
-    'margin': M, 'size': [W, H], 'roof': [RX0, RY0, RX1, RY1],
+    'margin': M, 'size': [W, H], 'offset': [OX, OY], 'roof': [RX0, RY0, RX1, RY1],
     'campfire': [fx, fy],
     'parallax': {'street': 0.55, 'neighbours': 0.8, 'roof': 1.0},
     'lights': [

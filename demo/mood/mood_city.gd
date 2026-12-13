@@ -10,9 +10,14 @@ extends Node2D
 ## M1 comparison (2026-12-13): add `-- --art=pixellab` to swap in the PixelLab hero, workbench,
 ## rain collector and campfire (tidied by tools/mockup/pixellab_prep.py into assets/ai_trial/m1,
 ## which stays out of git) on a roof drawn without those three (art_c/roof.png).
+## 960x540 demo (2026-12-13): `-- --wide` shows the same scene at 960x540 with more city
+## round it (art_w, from scene_b_export.py --wide --no-pl-props) and the PixelLab sprites.
+## To record it at 960x540, put an override.cfg next to project.godot for the run (viewport
+## and window 960x540; the movie writer takes the size from the project settings).
 
 const ART := "res://demo/mood/art_b/"
 const ART_C := "res://demo/mood/art_c/"
+const ART_W := "res://demo/mood/art_w/"
 const PL := "res://assets/ai_trial/m1/"
 const LENGTH := 18.0
 
@@ -52,13 +57,22 @@ var _font: FontFile
 var _flame_timer: float = 0.0
 var _queue_phase: int = 0
 var _rng := RandomNumberGenerator.new()
-var _pl: bool = "--art=pixellab" in OS.get_cmdline_user_args() and ResourceLoader.exists(PL + "hero.png")
+var _wide: bool = "--wide" in OS.get_cmdline_user_args()
+var _pl: bool = (_wide or "--art=pixellab" in OS.get_cmdline_user_args()) and ResourceLoader.exists(PL + "hero.png")
+var _screen := Vector2(960, 540) if _wide else Vector2(640, 360)
+var _ofs := Vector2.ZERO       # where scene coord (0, 0) sits on screen
 var _pl_fire: Sprite2D
 
 
 func _ready() -> void:
 	_rng.seed = 7
-	data = JSON.parse_string(FileAccess.get_file_as_string(ART + "scene.json"))
+	if _wide:
+		get_tree().root.content_scale_size = Vector2i(960, 540)
+		var fits := DisplayServer.screen_get_size().x >= 1920 and DisplayServer.screen_get_size().y >= 1080
+		get_window().size = Vector2i(1920, 1080) if fits else Vector2i(960, 540)
+	data = JSON.parse_string(FileAccess.get_file_as_string((ART_W if _wide else ART) + "scene.json"))
+	var o: Array = data.get("offset", [0, 0])
+	_ofs = Vector2(float(o[0]), float(o[1]))
 	_font = load("res://demo/mood/art/Galmuri7.ttf")
 	_font.antialiasing = TextServer.FONT_ANTIALIASING_NONE
 	_font.hinting = TextServer.HINTING_NONE
@@ -78,14 +92,14 @@ func _ready() -> void:
 		_layers[name] = {"world": world, "glow": glow, "factor": float(par[name])}
 		var m := float(data["margin"])
 		var spr := Sprite2D.new()
-		spr.texture = load((ART_C if _pl and name == "roof" else ART) + name + ".png")
+		spr.texture = load(_art_dir(name) + name + ".png")
 		spr.centered = false
-		spr.position = Vector2(-m, -m)
+		spr.position = Vector2(-m, -m) - _ofs
 		world.add_child(spr)
 		var em := Sprite2D.new()
-		em.texture = load((ART_C if _pl and name == "roof" else ART) + name + "_emissive.png")
+		em.texture = load(_art_dir(name) + name + "_emissive.png")
 		em.centered = false
-		em.position = Vector2(-m, -m)
+		em.position = Vector2(-m, -m) - _ofs
 		glow.add_child(em)
 		_emissive.append(em)
 	_build_lights()
@@ -100,6 +114,12 @@ func _ready() -> void:
 
 
 # ------------------------------------------------------------------ build
+
+func _art_dir(name: String) -> String:
+	if _wide:
+		return ART_W
+	return ART_C if _pl and name == "roof" else ART
+
 
 func _world(name: String) -> Node2D:
 	return _layers[name]["world"]
@@ -277,7 +297,7 @@ func _build_air_layer() -> void:
 	layer.layer = 2
 	add_child(layer)
 	_fog = ColorRect.new()
-	_fog.size = Vector2(640, 360)
+	_fog.size = _screen
 	_fog.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var mat := ShaderMaterial.new()
 	mat.shader = load("res://demo/mood/fog.gdshader")
@@ -285,14 +305,15 @@ func _build_air_layer() -> void:
 	mat.set_shader_parameter("noise_b", _noise(11, 0.022))
 	_fog.material = mat
 	layer.add_child(_fog)
-	_rain = _particles(Vector2(360, -10), 340, 0.5, Vector2(380, 4), Vector2(-0.22, 1.0), 2.0, 640.0, 760.0, Vector2.ZERO)
+	var k := _screen.x / 640.0
+	_rain = _particles(Vector2(360, -10) * k, int(340 * k * k), 0.5, Vector2(380, 4) * k, Vector2(-0.22, 1.0), 2.0, 640.0, 760.0, Vector2.ZERO)
 	_rain.preprocess = 0.5
 	_rain.texture = _streak_texture()
 	_rain.particle_flag_align_y = true
 	_rain.color = Color(0.62, 0.70, 0.80, 0.55)
 	_rain.emitting = false
 	layer.add_child(_rain)
-	_splash = _particles(Vector2(320, 180), 80, 0.18, Vector2(320, 180), Vector2(0, -1), 60.0, 6.0, 14.0, Vector2(0, 60))
+	_splash = _particles(_screen / 2.0, int(80 * k * k), 0.18, _screen / 2.0, Vector2(0, -1), 60.0, 6.0, 14.0, Vector2(0, 60))
 	_splash.texture = _pixel_texture(2, 1)
 	_splash.color = Color(0.70, 0.78, 0.86, 0.6)
 	_splash.emitting = false
@@ -304,7 +325,7 @@ func _build_hud() -> void:
 	layer.layer = 3
 	add_child(layer)
 	_vignette = ColorRect.new()
-	_vignette.size = Vector2(640, 360)
+	_vignette.size = _screen
 	_vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var mat := ShaderMaterial.new()
 	mat.shader = load("res://demo/mood/vignette.gdshader")
@@ -316,13 +337,13 @@ func _build_hud() -> void:
 	_clock = _label("", Color(0.84, 0.82, 0.75))
 	panel.add_child(_clock)
 	var qp := _panel(Color(0.07, 0.075, 0.086), Color(0.42, 0.34, 0.22))
-	qp.position = Vector2(470, 4)
+	qp.position = Vector2(_screen.x - 170, 4)
 	qp.custom_minimum_size = Vector2(164, 0)
 	layer.add_child(qp)
 	_queue = _label("", Color(0.84, 0.82, 0.75))
 	qp.add_child(_queue)
 	_alert = _panel(Color(0.16, 0.06, 0.055), Color(0.78, 0.34, 0.26))
-	_alert.position = Vector2(372, 332)
+	_alert.position = Vector2(372, 332) + (_screen - Vector2(640, 360))
 	_alert.add_child(_label("경비: 거리에서 감염체가 몰려온다", Color(0.94, 0.78, 0.70)))
 	_alert.modulate.a = 0.0
 	layer.add_child(_alert)
@@ -375,7 +396,7 @@ func _process(delta: float) -> void:
 func _offset(name: String) -> Vector2:
 	var drift := Vector2(sin(t * 0.33) * 10.0, sin(t * 0.21 + 1.0) * 4.0)
 	var f := float(_layers[name]["factor"])
-	return (drift * f).round()
+	return (drift * f).round() + _ofs
 
 
 ## 0-4 s day, 4-9 s dusk into night, 10 s rain, 9-18 s infected on the street, 13.5 s alert.
