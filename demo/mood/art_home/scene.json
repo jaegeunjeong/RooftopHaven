@@ -1,0 +1,170 @@
+{
+ "size": [
+  480,
+  270
+ ],
+ "wall_y": 58,
+ "inside": {
+  "lights": [
+   {
+    "name": "stove",
+    "pos": [
+     82,
+     80
+    ],
+    "radius": 70,
+    "color": [
+     1.0,
+     0.5,
+     0.25
+    ],
+    "energy": 1.1,
+    "flicker": 0.25
+   },
+   {
+    "name": "candle",
+    "pos": [
+     259,
+     160
+    ],
+    "radius": 80,
+    "color": [
+     1.0,
+     0.72,
+     0.4
+    ],
+    "energy": 1.2,
+    "flicker": 0.18
+   },
+   {
+    "name": "lantern",
+    "pos": [
+     430,
+     149
+    ],
+    "radius": 90,
+    "color": [
+     1.0,
+     0.78,
+     0.48
+    ],
+    "energy": 1.1,
+    "flicker": 0.06
+   }
+  ],
+  "windows": [
+   [
+    226,
+    86
+   ],
+   [
+    330,
+    86
+   ]
+  ],
+  "door": [
+   419,
+   62
+  ],
+  "door_open_at": [
+   400,
+   10
+  ],
+  "bench_feet": [
+   146,
+   92
+  ],
+  "hero_work": [
+   146,
+   104
+  ],
+  "stairs": [
+   43,
+   64
+  ]
+ },
+ "roof": {
+  "lights": [
+   {
+    "name": "hut_lamp",
+    "pos": [
+     55,
+     62
+    ],
+    "radius": 70,
+    "color": [
+     1.0,
+     0.78,
+     0.45
+    ],
+    "energy": 1.0,
+    "flicker": 0.05
+   },
+   {
+    "name": "tower_lamp",
+    "pos": [
+     396,
+     11
+    ],
+    "radius": 40,
+    "color": [
+     1.0,
+     0.25,
+     0.18
+    ],
+    "energy": 1.4,
+    "flicker": 0.0,
+    "blink": true
+   },
+   {
+    "name": "radio",
+    "pos": [
+     332,
+     161
+    ],
+    "radius": 34,
+    "color": [
+     0.6,
+     1.0,
+     0.6
+    ],
+    "energy": 0.7,
+    "flicker": 0.1
+   }
+  ],
+  "collector_feet": [
+   124,
+   82
+  ],
+  "hut_door": [
+   47,
+   70
+  ],
+  "radio": [
+   331,
+   176
+  ],
+  "beds": [
+   [
+    150,
+    132
+   ],
+   [
+    232,
+    132
+   ],
+   [
+    150,
+    192
+   ],
+   [
+    232,
+    192
+   ]
+  ],
+  "tower_lamp": [
+   396,
+   11
+  ]
+ }
+}
