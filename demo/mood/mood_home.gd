@@ -9,6 +9,8 @@ extends Node2D
 ## Art: tools/mockup/scene_home_export.py -> demo/mood/art_home; people and the bench/collector
 ## are the PixelLab trial sprites in assets/ai_trial/m1 (not in git; recolor_sheet.py makes
 ## the companions from the hero).
+## 12/18: wrecked and dusty ("too tidy"): sand blows in through the smashed window and across
+## the roof, which now ends at a broken parapet over a sand-buried, ruined city.
 ## Record: put an override.cfg with a 960x540 viewport and window next to project.godot, then
 ##   godot --path . --write-movie out/f.png --fixed-fps 30 --quit-after 870 res://demo/mood/mood_home.tscn
 
@@ -16,8 +18,8 @@ const ART := "res://demo/mood/art_home/"
 const PL := "res://assets/ai_trial/m1/"
 const LENGTH := 29.0
 const SWITCH := 15.0          # inside -> roof (black fade 14.2 .. 15.8)
-const INSIDE_LIGHT := Color(0.80, 0.78, 0.74)
-const DUSK := Color(0.92, 0.70, 0.56)
+const INSIDE_LIGHT := Color(0.76, 0.72, 0.66)
+const DUSK := Color(0.94, 0.74, 0.54)
 const NIGHT := Color(0.32, 0.36, 0.50)
 
 var t: float = 0.0
@@ -32,6 +34,8 @@ var _door_open: Sprite2D
 var _sparks: CPUParticles2D
 var _rain: CPUParticles2D
 var _splash: CPUParticles2D
+var _dust: CPUParticles2D
+var _motes: CPUParticles2D
 var _fade: ColorRect
 var _vignette: ColorRect
 var _clock: Label
@@ -180,12 +184,13 @@ func _build_people() -> void:
 		{"wait": 0.3, "col": 1}, {"cue": "signal"}, {"work": 5.0}, {"cue": "reply"}, {"wait": 30.0, "col": 1},
 	])
 	h2.connect("cue", _on_cue)
-	var beds: Array = rf["beds"]
-	var bp: Array[Vector2] = [_v(beds[0]) + Vector2(33, 44), _v(beds[1]) + Vector2(33, 44), _v(beds[1]) + Vector2(80, 30),
-			_v(beds[3]) + Vector2(33, 50), _v(beds[2]) + Vector2(33, 50), _v(beds[2]) + Vector2(-14, 30)]
+	var bp: Array[Vector2] = []
+	for a: Array in rf["seoyeon_route"]:
+		bp.append(_v(a))
 	_route(script, "roof", "seoyeon", bp, [1.6, 1.6, 0.0, 1.6, 1.6, 0.0], 0.0)
-	var cf := _v(rf["collector_feet"])
-	var mp: Array[Vector2] = [cf + Vector2(40, 22), cf + Vector2(60, 22), cf + Vector2(60, 44), cf + Vector2(10, 44)]
+	var mp: Array[Vector2] = []
+	for a: Array in rf["minjun_route"]:
+		mp.append(_v(a))
 	_route(script, "roof", "minjun", mp, [2.2, 0.0, 1.0, 0.0], 0.8)
 
 
@@ -230,6 +235,17 @@ func _build_air() -> void:
 	_splash.color = Color(0.70, 0.78, 0.86, 0.6)
 	_splash.emitting = false
 	layer.add_child(_splash)
+	# wind-blown sand across the roof, and dust hanging in the light indoors
+	_dust = _particles(Vector2(500, 135), 160, 3.2, Vector2(4, 140), Vector2(-1.0, 0.08), 6.0, 120.0, 190.0, Vector2(0, 6))
+	_dust.preprocess = 3.0
+	_dust.texture = _pixel_texture(2, 1)
+	_dust.color_ramp = _ramp(Color(0.86, 0.76, 0.56, 0.0), Color(0.80, 0.70, 0.50, 0.55))
+	layer.add_child(_dust)
+	var sw := _v(data["inside"]["sand_window"])
+	_motes = _particles(sw + Vector2(-20, 50), 70, 5.0, Vector2(70, 50), Vector2(0.3, 1.0), 40.0, 2.0, 6.0, Vector2(0, 1))
+	_motes.preprocess = 5.0
+	_motes.color = Color(0.95, 0.88, 0.70, 0.45)
+	layer.add_child(_motes)
 
 
 func _build_hud() -> void:
@@ -341,14 +357,17 @@ func _apply(delta: float) -> void:
 	if _tag_left > 0.0:
 		_tag_left -= delta
 		_tag.visible = _tag_left > 0.0
-	var raining := t > SWITCH + 4.0
+	_dust.emitting = on_roof
+	_dust.visible = on_roof
+	_motes.visible = not on_roof
+	var raining := t > SWITCH + 6.0
 	_rain.emitting = raining
 	_splash.emitting = raining
-	_rain.modulate.a = smoothstep(SWITCH + 4.0, SWITCH + 6.5, t)
+	_rain.modulate.a = smoothstep(SWITCH + 6.0, SWITCH + 8.5, t) * 0.8
 	_splash.modulate.a = _rain.modulate.a
 	(_vignette.material as ShaderMaterial).set_shader_parameter("strength", 0.28 if not on_roof else lerpf(0.22, 0.5, n))
 	var minutes := 15 * 60 + 10 + int(t / SWITCH * 50.0) if not on_roof else 18 * 60 + 40 + int((t - SWITCH) / (LENGTH - SWITCH) * 110.0)
-	var weather := "비" if raining else ("흐림" if on_roof else "맑음")
+	var weather := "비" if raining else ("모래바람" if on_roof else "흐림")
 	_clock.text = "DAY 2   %02d:%02d   %s   생존자 %d" % [floori(minutes / 60.0), minutes % 60, weather, _crew]
 	_place.text = "옥상 — 빗물 · 통신탑 · 텃밭" if on_roof else "7층 — 생활 · 제작"
 	_queue.text = _queue_text(on_roof)
@@ -392,6 +411,13 @@ func _particles(pos: Vector2, amount: int, life: float, extents: Vector2, dir: V
 	p.initial_velocity_max = vmax
 	p.gravity = gravity
 	return p
+
+
+func _ramp(a: Color, b: Color) -> Gradient:
+	var g := Gradient.new()
+	g.set_color(0, a)
+	g.set_color(1, b)
+	return g
 
 
 func _light_texture() -> Texture2D:
