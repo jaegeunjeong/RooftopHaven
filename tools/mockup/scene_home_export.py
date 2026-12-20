@@ -550,15 +550,15 @@ for i, (x, y) in enumerate(BEDS):
     sand_drift(x + BW // 2, y + BH + 6, BW // 2, 3, 0.8)
 rect(170, 200, 8, 6, (84, 110, 92)); rect(168, 198, 4, 2, (84, 110, 92)); outline(169, 199, 10, 8)   # watering can
 # comms tower: a lattice mast built from scrap, guy wires, antennas, a dish
-TX, TB, TT = 300, 150, 26
-for (ax, ay) in [(250, 96), (338, 92), (330, 190)]:
+TX, TB, TT = 300, 150, 84          # 12/20: a smaller mast (about 2 people tall)
+for (ax, ay) in [(272, 124), (330, 122), (318, 178)]:
     for k in range(0, 101):
-        x = round(TX + (ax - TX) * k / 100); y = round(TT + 30 + (ay - TT - 30) * k / 100)
+        x = round(TX + (ax - TX) * k / 100); y = round(TT + 16 + (ay - TT - 16) * k / 100)
         px(x, y, (40, 40, 42))
     rect(ax - 2, ay - 1, 5, 3, (66, 66, 70))
 shadow(TX + 4, TB - 4, 40, 10, 0.35)
 for y in range(TT, TB):
-    half = 2 + int(5 * (y - TT) / (TB - TT))
+    half = 2 + int(4 * (y - TT) / (TB - TT))
     px(TX - half, y, (116, 106, 96)); px(TX + half, y, (96, 86, 78))
     if (y - TT) % 10 == 0:
         rect(TX - half, y, 2 * half + 1, 1, (104, 96, 88))
@@ -568,14 +568,14 @@ for y in range(TT, TB):
     if rng.random() < 0.15:
         px(TX - half, y, (120, 70, 46))                              # rust
 rect(TX - 9, TB - 2, 19, 4, (76, 74, 76)); outline(TX - 10, TB - 3, 21, 6)
-ellipse(TX + 7, TT + 20, 6, 5, (156, 154, 148)); ellipse(TX + 7, TT + 20, 3, 2, (116, 114, 110))   # dish
-rect(TX - 1, TT - 14, 2, 14, (130, 130, 132))
+ellipse(TX + 6, TT + 14, 5, 4, (156, 154, 148)); ellipse(TX + 6, TT + 14, 2, 2, (116, 114, 110))   # dish
+rect(TX - 1, TT - 10, 2, 10, (130, 130, 132))
 for k in range(3):
-    rect(TX - 6, TT + 6 + k * 3, 12 - k * 4, 1, (140, 140, 142))
-rect(TX - 1, TT - 16, 3, 3, (120, 30, 26)); glow(TX, TT - 15, (255, 60, 40)); glow(TX + 1, TT - 15, (255, 90, 60))
-for (fx, fy, col) in [(TX + 6, TT + 40, (150, 60, 50)), (TX - 8, TT + 60, (90, 100, 120))]:   # rag flags
+    rect(TX - 5, TT + 4 + k * 3, 10 - k * 3, 1, (140, 140, 142))
+rect(TX - 1, TT - 12, 3, 3, (120, 30, 26)); glow(TX, TT - 11, (255, 60, 40)); glow(TX + 1, TT - 11, (255, 90, 60))
+for (fx, fy, col) in [(TX + 5, TT + 24, (150, 60, 50)), (TX - 7, TT + 40, (90, 100, 120))]:   # rag flags
     rect(fx, fy, 6, 3, col); px(fx + 6, fy + 1, col)
-TOWER_LAMP = (TX, TT - 15)
+TOWER_LAMP = (TX, TT - 11)
 box(250, 150, 26, 14, 10, (66, 66, 70), (50, 50, 54))             # radio / battery box
 rect(254, 153, 8, 4, (38, 44, 38)); glow(264, 155, (110, 255, 120)); glow(268, 155, (255, 180, 80))
 RADIO_LED = (264, 155)

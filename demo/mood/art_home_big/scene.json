@@ -124,7 +124,7 @@
     "name": "tower_lamp",
     "pos": [
      300,
-     11
+     73
     ],
     "radius": 40,
     "color": [
@@ -184,7 +184,7 @@
   ],
   "tower_lamp": [
    300,
-   11
+   73
   ],
   "roof_edge": [
    352,
