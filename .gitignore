@@ -16,3 +16,6 @@ __pycache__/
 
 # AI art trials (3.1.4): not part of the game yet
 assets/ai_trial/
+
+# PixelLab originals (03-03 style guide): tidied copies go to art/
+assets/ai_raw/
