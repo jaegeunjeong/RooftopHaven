@@ -16,6 +16,7 @@ extends Node2D
 
 ## 12/20 `-- --big`: close-up. The world drawn 3x (320x180 of it in view), the camera follows
 ## the hero, and the furniture is sized to the people (art_home_big, scene_home_export.py --big).
+## Mouse wheel: 2x (whole floor) .. 4x; right/middle drag looks around; Space back to the hero.
 var _big: bool = "--big" in OS.get_cmdline_user_args()
 var ART: String = "res://demo/mood/art_home_big/" if _big else "res://demo/mood/art_home/"
 const PL := "res://assets/ai_trial/m1/"
@@ -36,6 +37,8 @@ var _hero: Node2D
 var _hero_roof: Node2D
 var _cam: Camera2D
 var _tag_at := Vector2.ZERO
+var _zoom_to: float = 3.0           # 12/20: 3x by default; the wheel steps 2x..4x
+var _pan := Vector2.ZERO            # drag offset from the hero (middle or right mouse)
 var _door_open: Sprite2D
 var _sparks: CPUParticles2D
 var _rain: CPUParticles2D
@@ -66,7 +69,8 @@ func _ready() -> void:
 	_font.hinting = TextServer.HINTING_NONE
 	_font.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
 	_cam = Camera2D.new()
-	_cam.zoom = Vector2(3, 3) if _big else Vector2(2, 2)
+	_zoom_to = 3.0 if _big else 2.0
+	_cam.zoom = Vector2(_zoom_to, _zoom_to)
 	_cam.position = Vector2(240, 135)
 	add_child(_cam)
 	_modulate = CanvasModulate.new()
@@ -342,8 +346,7 @@ func _process(delta: float) -> void:
 
 func _apply(delta: float) -> void:
 	var on_roof := t >= SWITCH
-	if _big:
-		_follow(_hero_roof if on_roof else _hero, delta, absf(t - SWITCH) < 0.05 or t < 0.05)
+	_follow(_hero_roof if on_roof else _hero, delta, absf(t - SWITCH) < 0.05 or t < 0.05)
 	(_areas["inside"]["world"] as Node2D).visible = not on_roof
 	(_areas["inside"]["glow"] as Node2D).visible = not on_roof
 	(_areas["roof"]["world"] as Node2D).visible = on_roof
@@ -385,9 +388,28 @@ func _apply(delta: float) -> void:
 
 
 ## Close-up: keep the hero in view, inside the 480x270 area; tags stay pinned to the world.
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed:
+		var mb := event as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_WHEEL_UP:
+			_zoom_to = minf(4.0, _zoom_to + 1.0)
+		elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			_zoom_to = maxf(2.0, _zoom_to - 1.0)
+			if _zoom_to <= 2.0:
+				_pan = Vector2.ZERO
+	elif event is InputEventMouseMotion:
+		var mm := event as InputEventMouseMotion
+		if mm.button_mask & (MOUSE_BUTTON_MASK_RIGHT | MOUSE_BUTTON_MASK_MIDDLE):
+			_pan -= mm.relative / _cam.zoom.x
+	elif event is InputEventKey and event.pressed and (event as InputEventKey).keycode == KEY_SPACE:
+		_pan = Vector2.ZERO             # back to the hero
+
+
 func _follow(who: Node2D, delta: float, snap: bool) -> void:
+	var z := move_toward(_cam.zoom.x, _zoom_to, delta * 4.0)
+	_cam.zoom = Vector2(z, z)
 	var half := Vector2(960, 540) / _cam.zoom / 2.0
-	var target := (who.position + Vector2(0, -12)).clamp(half, Vector2(480, 270) - half)
+	var target := (who.position + Vector2(0, -12) + _pan).clamp(half, Vector2(480, 270) - half)
 	_cam.position = target if snap else _cam.position.lerp(target, 1.0 - exp(-delta * 3.0))
 	if _tag.visible:
 		var p := (_tag_at - _cam.position) * _cam.zoom.x / 2.0 + Vector2(240, 135)
