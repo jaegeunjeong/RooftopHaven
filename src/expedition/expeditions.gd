@@ -395,13 +395,21 @@ func _finish(e: Dictionary) -> void:
 		for id: String in bonus:
 			loot[id] = int(loot.get(id, 0)) + int(bonus[id])
 	var rare_mult := 1.0 + (float(nr.get("rare_mult", 2.0)) - 1.0) * night
-	for _roll in 1 + int(e.get("extra_rare", 0)):
+	for roll_i in 1 + int(e.get("extra_rare", 0)):
 		for rare: Dictionary in loc.get("rare", []):
 			if GameClock.day < int(rare.get("from_day", 0)):
 				continue
 			if rare.has("blueprint"):
-				if rng.randf() < float(rare["chance"]) * frac * rare_mult:
-					var bp := String(rare["blueprint"])
+				var bp := String(rare["blueprint"])
+				var pity := int(GameData.config.get("blueprint_pity", {}).get(bp, 0))
+				if pity > 0 and gs.blueprints.has(bp):
+					continue   # 3.0.11: the tower plans do not turn into parts (parts open the mid game)
+				var sure := pity > 0 and int(gs.bp_misses.get(bp, 0)) >= pity
+				if pity > 0 and roll_i == 0 and not sure:
+					gs.bp_misses[bp] = int(gs.bp_misses.get(bp, 0)) + 1   # undone below if found
+				if sure or rng.randf() < float(rare["chance"]) * frac * rare_mult:
+					if pity > 0:
+						gs.bp_misses[bp] = 0
 					if gs.blueprints.has(bp):
 						loot["parts"] = int(loot.get("parts", 0)) + 2
 					else:

@@ -23,6 +23,7 @@ item('fuel', 'Fuel', '연료', 'material')
 item('battery', 'Battery', '배터리', 'material')
 item('leather', 'Leather', '가죽', 'material')
 item('parts', 'Parts', '부품', 'material')
+item('seeds', 'Seeds', '씨앗', 'material')   # 3.0.11 (04-16): one sowing per seed
 item('ingredients', 'Raw ingredients', '식재료', 'food_raw', spoil_days=3)
 item('small_meat', 'Small meat', '작은 고기', 'food_raw', spoil_days=1)
 item('dirty_water', 'Dirty water', '오염수', 'water_raw', water=30, sickness=dict(state='upset', chance=0.4))
@@ -93,6 +94,11 @@ fac('infirmary_bed', 'Infirmary bed', '의무실 침상', dict(wood=2, cloth=2, 
 fac('workbench_2', 'Workbench Lv2', '작업대 Lv2', dict(scrap=6, parts=2), ['hammer'], 4, dict(station='workbench_2'),
     tier='mid', blueprint=True, upgrade_of='workbench', max_count=1)
 fac('barbed_wire', 'Barbed wire', '철조망', dict(metal_plate=2, scrap=2), ['workbench_2'], 4, dict(defense=2, durability=5), kind='defense', tier='mid')
+# 3.0.11 (04-16 통신탑 텃밭 침입 경로)
+fac('garden', 'Vegetable bed', '텃밭', dict(wood=3, plastic=2), ['hammer'], 2, dict(garden=True), max_count=4)
+fac('comms_tower', 'Comms tower', '통신탑', dict(scrap=6, wood=4, rope=2, parts=2, battery=1), ['hammer'], 6,
+    dict(signal=dict(chance=0.35, step=0.15, max=0.8, trace=2, from_hour=18, to_hour=22, minutes=60, arrive_hours=[10, 16]),
+         forecast_days=1), tier='mid', blueprint=True, max_count=1)
 fac('watchtower', 'Watchtower', '감시탑', dict(metal_plate=3, wood=4), ['barricade', 'workbench_2'], 4,
     dict(warning_minutes=180, guard_mult=1.5), tier='mid', max_count=1)
 
@@ -170,12 +176,13 @@ LOCS = dict(
         dict(id='convenience_store', name=name('LOC_CONVENIENCE_STORE', 'Convenience store', '편의점'), tier='early', hours=6, injury=0.05,
              loot={'canned_food': [2, 4], 'bottled_water': [1, 3], 'ingredients': [0, 2], 'plastic': [1, 2]},
              rare=[dict(item='fuel', count=1, chance=0.30), dict(item='chemicals', count=1, chance=0.20), dict(item='battery', count=1, chance=0.25),
-                   dict(item='antibiotics', count=1, chance=0.10)],
+                   dict(item='antibiotics', count=1, chance=0.10), dict(blueprint='comms_tower', chance=0.35), dict(item='seeds', count=[1, 2], chance=0.25)],
              recruit=0.06, requires=[]),
         dict(id='clothing_mall', name=name('LOC_CLOTHING_MALL', 'Clothing mall', '의류 상가'), tier='early', hours=8, injury=0.08,
              loot={'cloth': [3, 6], 'plastic': [1, 2], 'wood': [2, 3], 'scrap': [0, 1]},
              rare=[dict(item='rope', count=1, chance=0.30), dict(item='warm_coat', count=1, chance=0.10),
-                   dict(item='leather', count=[1, 2], chance=0.25, from_day=6)],
+                   dict(item='leather', count=[1, 2], chance=0.25, from_day=6), dict(blueprint='comms_tower', chance=0.35),
+                   dict(item='seeds', count=[1, 2], chance=0.25)],
              recruit=0.08, requires=[]),
         dict(id='hardware_store', name=name('LOC_HARDWARE_STORE', 'Hardware store', '철물점'), tier='mid', from_day=6, hours=8, injury=0.10,
              loot={'scrap': [3, 5], 'parts': [1, 3], 'wood': [2, 3], 'canned_food': [0, 1]},
@@ -259,12 +266,20 @@ CONFIG = dict(
     prototype=dict(run_days=10, helicopter_hour=12, helicopter_wait_hours=2),
     start=dict(day=1, hour=6, morale=60, stats=80,
                # the hero is named by the player each run; the companions are fixed until early access
-               survivors=[dict(name='', job='crafter', hero=True), dict(name=name('NAME_HARIN', 'Harin', '하린'), job='runner'),
-                          dict(name=name('NAME_SEOYEON', 'Seoyeon', '서연'), job='nurse'), dict(name=name('NAME_MINJUN', 'Minjun', '민준'), job='civilian')],
-               equip=dict(cloth_bag=3),   # the three companions start with a cloth bag on
-               inventory=dict(canned_food=8, bottled_water=8, dirty_water=4, scrap=6, wood=6, cloth=4, plastic=3, fuel=3, cloth_bag=3),
+               # 3.0.11 (04-16): the crafter starts alone; at 16:00 on day 1 two survivors knock and join
+               survivors=[dict(name='', job='crafter', hero=True)],
+               arrivals=dict(day=1, hour=16, stats=70, bring=dict(cloth_bag=1),
+                             survivors=[dict(name=name('NAME_HARIN', 'Harin', '하린'), job='runner'),
+                                        dict(name=name('NAME_SEOYEON', 'Seoyeon', '서연'), job='nurse')]),
+               legacy_civilian=dict(name=name('NAME_MINJUN', 'Minjun', '민준'), job='civilian'),   # tests only
+               equip={},
+               inventory=dict(canned_food=8, bottled_water=8, dirty_water=4, scrap=6, wood=6, cloth=4, plastic=3, fuel=3),
                hero_names=[name('HERO_NAME_1', 'Jaeho', '재호'), name('HERO_NAME_2', 'Yuna', '유나'), name('HERO_NAME_3', 'Taegyu', '태규'),
                            name('HERO_NAME_4', 'Sora', '소라'), name('HERO_NAME_5', 'Dongha', '동하'), name('HERO_NAME_6', 'Eunji', '은지')]),
+    # 3.0.11 (04-16): what grows in a vegetable bed; watered from dirty water each morning unless it rained
+    garden=dict(crops=dict(sprouts=dict(days=2, harvest=dict(ingredients=2)), potato=dict(days=4, harvest=dict(ingredients=6))),
+                water=dict(dirty_water=1)),
+    blueprint_pity=dict(comms_tower=3),   # no tower plans after 3 early trips: the 4th brings them
     # 04-15: one crafter does the making, companions help (2026-11-30)
     hero=dict(build_setup_minutes=30, build_help_mult=1.5, companion_build_mult=0.7, life_craft_mult=0.667, delegate_mult=0.8,
               raid_victim_mult=1.5),   # 3.0.7: the workshop is hit first (x1.5 more with under two guards)
@@ -290,7 +305,8 @@ CONFIG = dict(
         bite=dict(chance=0.2, hours=48, turned_strength=2, amputate=dict(who='nurse', items=dict(splint=1, bandage=2, disinfectant=1)),
                   amputated_work_mult=0.7),
         breach_crush_chance=0.25, upset_health_per_hour=-0.5),
-    recruit=dict(max_people=6, visitor_from_day=3, visitor_chance=0.06, start_stats=40, hurt_chance=0.3, civilian_share=0.2,
+    recruit=dict(max_people=6, visitor_from_day=3, visitor_chance=0.0,   # 3.0.11: visitors come by the comms tower now
+                 start_stats=40, hurt_chance=0.3, civilian_share=0.2,
                  unseen_job_weight=2.0, mid_from_day=4,
                  jobs=dict(mechanic=1, tailor=1, cook=1, farmer=1, doctor=1, electrician=1, police=1),
                  mid_jobs=['doctor', 'electrician'],
@@ -422,6 +438,33 @@ UI = [
     ('USE_RESCUE', 'saving the fallen', '쓰러진 사람 살리기'),
     ('CARE_NEEDS', 'Needs {item}', '치료 필요: {item}'),
     ('EFFECT', 'Does', '효과'),
+    ('FX_GARDEN', 'grows sprouts (2 days) or potatoes (4 days); 1 dirty water a day', '새싹(2일)·감자(4일) 재배, 하루 오염수 1'),
+    ('FX_SIGNAL', 'send a signal in the evening: someone may answer and come (trace +2)', '저녁에 신호 보내기: 생존자가 응답해 찾아옴 (흔적 +2)'),
+    ('FX_FORECAST', "tomorrow's weather", '내일 날씨 예보'),
+    ('WARN_KNOCK', 'A knock at the door: {names} want in. They join the base', '문 두드리는 소리: {names}이(가) 거점에 합류했다'),
+    ('WARN_SIGNAL_OK', 'Someone answered the signal: a survivor will come tomorrow around {time}', '신호에 응답이 왔다: 내일 {time}쯤 생존자가 찾아온다'),
+    ('WARN_SIGNAL_NONE', 'No answer to the signal tonight (next time {p}%)', '오늘 밤은 응답이 없다 (다음엔 {p}%)'),
+    ('WARN_HARVEST', 'Harvest from the vegetable bed: {item} {n}', '텃밭 수확: {item} {n}'),
+    ('WARN_GARDEN_DRY', 'No dirty water for the vegetable beds: they did not grow today', '텃밭에 줄 오염수가 없어 오늘은 자라지 않았다'),
+    ('TASK_SIGNAL', 'Send a signal', '신호 보내기'),
+    ('ROOF', 'Roof', '옥상'),
+    ('TOMORROW', 'tomorrow', '내일'),
+    ('SIGNAL_BUTTON', 'Send a signal ({p}% answer)', '신호 보내기 (응답 {p}%)'),
+    ('SIGNAL_VISITOR', 'A survivor is coming on day {d} around {time}', '{d}일째 {time}쯤 생존자가 온다'),
+    ('GARDEN_PLOT', 'Bed {n}', '텃밭 {n}'),
+    ('GARDEN_EMPTY', 'empty', '비어 있음'),
+    ('GARDEN_GROWING', '{crop} {d}/{days} days', '{crop} {d}/{days}일'),
+    ('PLANT', 'Sow {crop}', '{crop} 심기'),
+    ('CROP_SPROUTS', 'Sprouts', '새싹'),
+    ('CROP_POTATO', 'Potatoes', '감자'),
+    ('ARRIVALS_SOON', 'Alone for now. Someone may come by in the afternoon', '아직 혼자다. 오후에 누군가 찾아올지도 모른다'),
+    ('REASON_NO_TOWER', 'Needs a comms tower', '통신탑 필요'),
+    ('REASON_SIGNAL_DONE', 'Already signalled today', '오늘은 이미 신호를 보냄'),
+    ('REASON_SIGNAL_WAIT', 'Someone is already on the way', '이미 누가 오는 중'),
+    ('REASON_SIGNAL_HOURS', 'Only 18:00-22:00', '18~22시에만'),
+    ('REASON_FULL', 'No room for more people', '더 받을 자리가 없음'),
+    ('REASON_NO_SEEDS', 'No seeds', '씨앗 없음'),
+    ('REASON_BUSY', 'Already in use', '이미 쓰는 중'),
     ('GUARD_KEPT', 'Back on watch when home', '돌아오면 다시 경비'),
     ('STOCK_FOOD', 'Food & water', '음식·물'),
     ('STOCK_MATERIAL', 'Materials', '제작 재료'),

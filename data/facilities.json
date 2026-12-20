@@ -368,6 +368,62 @@
 			"blueprint": false
 		},
 		{
+			"id": "garden",
+			"name": "FAC_GARDEN",
+			"tier": "early",
+			"kind": "facility",
+			"cost": {
+				"wood": 3,
+				"plastic": 2
+			},
+			"requires": [
+				"hammer"
+			],
+			"build_hours": 2,
+			"built_at_start": false,
+			"effects": {
+				"garden": true
+			},
+			"blueprint": false,
+			"max_count": 4
+		},
+		{
+			"id": "comms_tower",
+			"name": "FAC_COMMS_TOWER",
+			"tier": "mid",
+			"kind": "facility",
+			"cost": {
+				"scrap": 6,
+				"wood": 4,
+				"rope": 2,
+				"parts": 2,
+				"battery": 1
+			},
+			"requires": [
+				"hammer"
+			],
+			"build_hours": 6,
+			"built_at_start": false,
+			"effects": {
+				"signal": {
+					"chance": 0.35,
+					"step": 0.15,
+					"max": 0.8,
+					"trace": 2,
+					"from_hour": 18,
+					"to_hour": 22,
+					"minutes": 60,
+					"arrive_hours": [
+						10,
+						16
+					]
+				},
+				"forecast_days": 1
+			},
+			"blueprint": true,
+			"max_count": 1
+		},
+		{
 			"id": "watchtower",
 			"name": "FAC_WATCHTOWER",
 			"tier": "mid",

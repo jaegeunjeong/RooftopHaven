@@ -61,6 +61,7 @@ var _exp_bars: Dictionary = {}       # expedition id -> [ProgressBar, Label]
 var _exp_place: String = "convenience_store"
 var _exp_team: Dictionary = {}       # survivor id -> picked
 var _night_box: VBoxContainer
+var _roof_box: VBoxContainer
 var _night_info: Label
 var _popup: PanelContainer
 var _popup_label: Label
@@ -235,6 +236,9 @@ func _make_base_tab() -> Control:
 	_stock.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_stock.custom_minimum_size = Vector2(370, 0)
 	v.add_child(_stock)
+	_roof_box = VBoxContainer.new()
+	_roof_box.add_theme_constant_override("separation", 1)
+	v.add_child(_roof_box)
 	_night_box = VBoxContainer.new()
 	_night_box.add_theme_constant_override("separation", 1)
 	v.add_child(_night_box)
@@ -285,8 +289,11 @@ func _refresh_status() -> void:
 	var night := tr("STATUS_NIGHT").format({"p": int(round(R.chance_tonight() * 100)), "st": R.strength_tonight(), "d": R.defense()})
 	if R.raiders_tonight():
 		night += " " + tr("STATUS_RAIDERS").format({"st": R.raider_strength()})
+	var weather := tr("WEATHER_" + GameState.weather_today().to_upper())
+	if int(GameState.built.get("comms_tower", 0)) > 0:   # 3.0.11: the tower hears tomorrow's weather
+		weather += " (%s %s)" % [tr("TOMORROW"), tr("WEATHER_" + String(GameState.weather_by_day.get(GameClock.day + 1, "clear")).to_upper())]
 	_status.text = "%s %s  %s %d  %s %d   %s%s" % [
-			tr("WEATHER"), tr("WEATHER_" + GameState.weather_today().to_upper()),
+			tr("WEATHER"), weather,
 			tr("MORALE"), int(round(GameState.morale)),
 			tr("TRACE"), int(GameState.trace), night, speed]
 	var danger := R.strength_tonight() > R.defense() or R.raiders_tonight()
@@ -553,6 +560,62 @@ func _refresh_base() -> void:
 			continue  # empty shelves stay out of the way
 		lines.append("%s: %s" % [tr(group[0]), ", ".join(parts) if not parts.is_empty() else "-"])
 	_stock.text = tr("STOREROOM") + "\n" + "\n".join(lines)
+	_refresh_roof()
+
+
+## 3.0.11: the day-1 wait, the comms tower and the vegetable beds.
+func _refresh_roof() -> void:
+	for c in _roof_box.get_children():
+		c.queue_free()
+	if not GameState.arrivals_done:
+		_muted(_roof_box, tr("ARRIVALS_SOON"))
+	var tower := int(GameState.built.get("comms_tower", 0)) > 0
+	if not tower and GameState.gardens.is_empty():
+		return
+	_section(_roof_box, tr("ROOF"))
+	if tower:
+		if not GameState.visitor_at.is_empty():
+			var m := int(GameState.visitor_at["minute"])
+			_muted(_roof_box, tr("SIGNAL_VISITOR").format({"d": int(GameState.visitor_at["day"]), "time": "%02d:%02d" % [m / 60, m % 60]}))
+		var row := HBoxContainer.new()
+		_roof_box.add_child(row)
+		var b := Button.new()
+		b.text = tr("SIGNAL_BUTTON").format({"p": int(round(GameState.signal_chance_now() * 100))})
+		var why := GameState.signal_blocker()
+		b.disabled = why != ""
+		b.pressed.connect(func() -> void:
+			GameState.queue_signal()
+			_refresh_lists())
+		row.add_child(b)
+		if why != "":
+			var l := Label.new()
+			l.text = _reason_text(why)
+			l.add_theme_color_override("font_color", MUTED)
+			row.add_child(l)
+	var crops: Dictionary = GameData.config["garden"]["crops"]
+	for i in GameState.gardens.size():
+		var plot: Dictionary = GameState.gardens[i]
+		var row := HBoxContainer.new()
+		_roof_box.add_child(row)
+		var l := Label.new()
+		var crop := String(plot["crop"])
+		var state := tr("GARDEN_EMPTY") if crop == "" else tr("GARDEN_GROWING").format(
+				{"crop": tr("CROP_" + crop.to_upper()), "d": int(plot["grown"]), "days": int(crops[crop]["days"])})
+		l.text = "%s: %s" % [tr("GARDEN_PLOT").format({"n": i + 1}), state]
+		l.custom_minimum_size = Vector2(150, 0)
+		row.add_child(l)
+		if crop == "":
+			for cid: String in crops:
+				var b := Button.new()
+				b.text = tr("PLANT").format({"crop": tr("CROP_" + cid.to_upper())})
+				b.disabled = GameState.plant_blocker(i) != ""
+				b.tooltip_text = _reason_text(GameState.plant_blocker(i)) if b.disabled else ""
+				var idx := i
+				var which := cid
+				b.pressed.connect(func() -> void:
+					GameState.plant(idx, which)
+					_refresh_lists())
+				row.add_child(b)
 
 
 func _refresh_build() -> void:
@@ -798,6 +861,12 @@ func _facility_effects(fid: String) -> PackedStringArray:
 		out.append(tr("FX_STORAGE").format({"n": int(e["storage_slots"])}))
 	if e.has("light"):
 		out.append(tr("FX_LIGHT"))
+	if e.has("garden"):
+		out.append(tr("FX_GARDEN"))
+	if e.has("signal"):
+		out.append(tr("FX_SIGNAL"))
+	if e.has("forecast_days"):
+		out.append(tr("FX_FORECAST"))
 	if e.has("fuel_per_night"):
 		out.append(tr("FX_FUEL").format({"n": int(e["fuel_per_night"])}))
 	if e.has("heal_speed"):

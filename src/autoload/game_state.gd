@@ -41,6 +41,13 @@ var revive_once: Dictionary = {}        # rescue options that work once a run (j
 var turned_bonus: int = 0               # a bitten survivor turned: infected stronger tonight
 var delegation: Dictionary = {}         # craft category -> false when the player keeps it for the crafter
 var hero_name: String = ""
+# 3.0.11 (04-16 통신탑 텃밭 침입 경로)
+var arrivals_done: bool = true         # the two who knock on day 1 have come
+var signal_chance: float = 0.0         # comms tower: chance the next signal is answered
+var signal_day: int = 0                # day the last signal went out
+var visitor_at: Dictionary = {}        # {"day", "minute"} someone who answered is on the way
+var gardens: Array[Dictionary] = []    # one per vegetable bed: {"crop", "grown"}
+var bp_misses: Dictionary = {}         # blueprint id -> early trips that came back without it
 var foods_today: Dictionary = {}
 var foods_yesterday: Dictionary = {}
 var deaths: int = 0
@@ -116,6 +123,12 @@ func new_run(seed_value: int = 0, name: String = "") -> void:
 	tasks.clear()
 	cooks_today = 0
 	blueprints.clear()
+	bp_misses.clear()
+	arrivals_done = not start.has("arrivals")
+	signal_chance = 0.0
+	signal_day = 0
+	visitor_at = {}
+	gardens.clear()
 	salvage_today = 0
 	night_work = false
 	lit_tonight = false
@@ -181,10 +194,10 @@ func hero_away() -> bool:
 	return h != null and h.is_alive() and not h.at_base
 
 
-## Nobody but the crafter left alive (04-15 혼자 남음).
+## Nobody but the crafter left alive (04-15 혼자 남음). Not before the day-1 knock: help is coming.
 func is_alone() -> bool:
 	var h := hero()
-	if h == null or not h.is_alive():
+	if h == null or not h.is_alive() or not arrivals_done:
 		return false
 	for s in survivors:
 		if s != h and s.is_alive():
@@ -351,6 +364,150 @@ func craft_blocker(rid: String) -> String:
 	return ""
 
 
+# ------------------------------------------------------------------ 3.0.11: the knock, comms tower, vegetable beds
+
+## Day 1, 16:00: the two the crafter will live with knock on the door (04-16).
+func arrive_start_crew() -> Array[Survivor]:
+	var out: Array[Survivor] = []
+	if arrivals_done:
+		return out
+	arrivals_done = true
+	var arr: Dictionary = GameData.config["start"]["arrivals"]
+	var names: PackedStringArray = []
+	for a: Dictionary in arr["survivors"]:
+		var stat := float(arr["stats"]) + float(GameData.job(a["job"]).get("start_bonus", 0))
+		var sv := Survivor.new(_next_survivor_id(), String(a["name"]), a["job"], stat)
+		sv.joined_day = GameClock.day
+		survivors.append(sv)
+		var bring: Dictionary = arr.get("bring", {})
+		for id: String in bring:
+			add_item(id, int(bring[id]))
+			if not gear.equip(sv, Gear.slot_of_item(id), id):
+				pass  # stays in the storeroom
+		names.append(tr(sv.name_key))
+		out.append(sv)
+	change_morale(float(GameData.config["morale"]["daily"]["big_success"]))
+	_warn("WARN_KNOCK", null, {"names": ", ".join(names)})
+	survivors_changed.emit()
+	inventory_changed.emit()
+	return out
+
+
+func _signal_cfg() -> Dictionary:
+	return GameData.facility("comms_tower").get("effects", {}).get("signal", {})
+
+
+func signal_blocker() -> String:
+	if int(built.get("comms_tower", 0)) <= 0:
+		return "REASON_NO_TOWER"
+	if signal_day == GameClock.day or _queued("signal") > 0:
+		return "REASON_SIGNAL_DONE"
+	if not visitor_at.is_empty():
+		return "REASON_SIGNAL_WAIT"
+	var alive := 0
+	for sv in survivors:
+		if sv.is_alive():
+			alive += 1
+	if alive >= int(GameData.config["recruit"]["max_people"]):
+		return "REASON_FULL"
+	var c := _signal_cfg()
+	if GameClock.hour < int(c["from_hour"]) or GameClock.hour >= int(c["to_hour"]):
+		return "REASON_SIGNAL_HOURS"
+	return ""
+
+
+func signal_chance_now() -> float:
+	return signal_chance if signal_chance > 0.0 else float(_signal_cfg().get("chance", 0.35))
+
+
+func queue_signal() -> bool:
+	if signal_blocker() != "":
+		return false
+	signal_day = GameClock.day
+	_add_task({"kind": "signal", "id": "signal", "spent": {}, "fuel": "",
+			"total": float(_signal_cfg()["minutes"]), "done": 0.0, "worker": 0})
+	return true
+
+
+func _finish_signal() -> void:
+	var c := _signal_cfg()
+	trace += float(c["trace"])
+	var p := signal_chance_now()
+	if _rng.randf() < p:
+		var hours: Array = c["arrive_hours"]
+		var minute := _rng.randi_range(int(hours[0]) * 60, int(hours[1]) * 60)
+		visitor_at = {"day": GameClock.day + 1, "minute": minute}
+		signal_chance = float(c["chance"])
+		_warn("WARN_SIGNAL_OK", null, {"time": "%02d:%02d" % [minute / 60, minute % 60]})
+	else:
+		signal_chance = minf(float(c["max"]), p + float(c["step"]))
+		_warn("WARN_SIGNAL_NONE", null, {"p": int(round(signal_chance * 100))})
+
+
+## Every minute: the day-1 knock, and whoever answered the signal.
+func _tick_visitors() -> void:
+	if not arrivals_done:
+		var arr: Dictionary = GameData.config["start"]["arrivals"]
+		if GameClock.day > int(arr["day"]) or (GameClock.day == int(arr["day"]) and GameClock.hour >= int(arr["hour"])):
+			arrive_start_crew()
+	if not visitor_at.is_empty():
+		var now := GameClock.hour * 60 + GameClock.minute
+		if GameClock.day > int(visitor_at["day"]) or (GameClock.day == int(visitor_at["day"]) and now >= int(visitor_at["minute"])):
+			visitor_at = {}
+			join()
+
+
+func plant_blocker(plot: int) -> String:
+	if plot < 0 or plot >= gardens.size():
+		return "REASON_NOT_BUILDABLE"
+	if String(gardens[plot]["crop"]) != "":
+		return "REASON_BUSY"
+	if count("seeds") <= 0:
+		return "REASON_NO_SEEDS"
+	return ""
+
+
+func plant(plot: int, crop: String) -> bool:
+	if plant_blocker(plot) != "" or not GameData.config["garden"]["crops"].has(crop):
+		return false
+	take_item("seeds", 1)
+	gardens[plot] = {"crop": crop, "grown": 0}
+	inventory_changed.emit()
+	return true
+
+
+## Every morning: water the beds (rain does it for free), grow a day, harvest what is ripe.
+func _tick_gardens(rain: bool) -> void:
+	var g: Dictionary = GameData.config["garden"]
+	var dry := false
+	for plot in gardens:
+		var crop := String(plot["crop"])
+		if crop == "":
+			continue
+		if not rain:
+			var water: Dictionary = g["water"]
+			var ok := true
+			for id: String in water:
+				if count(id) < int(water[id]):
+					ok = false
+			if not ok:
+				dry = true
+				continue
+			for id: String in water:
+				take_item(id, int(water[id]))
+		plot["grown"] = int(plot["grown"]) + 1
+		var c: Dictionary = g["crops"][crop]
+		if int(plot["grown"]) >= int(c["days"]):
+			var harvest: Dictionary = c["harvest"]
+			for id: String in harvest:
+				add_item(id, int(harvest[id]))
+				_warn("WARN_HARVEST", null, {"item": GameData.display_name(GameData.item(id)), "n": int(harvest[id])})
+			plot["crop"] = ""
+			plot["grown"] = 0
+	if dry:
+		_warn("WARN_GARDEN_DRY", null)
+
+
 func _queued(id: String) -> int:
 	var n := 0
 	for t in tasks:
@@ -443,12 +600,16 @@ func cancel_task(index: int) -> void:
 		add_item(id, int(t["spent"][id]))
 	if t["fuel"] != "":
 		add_item(t["fuel"], 1)
+	if t["kind"] == "signal":
+		signal_day = 0
 	_release_worker(t)
 	tasks.remove_at(index)
 	queue_changed.emit()
 
 
 func task_name(t: Dictionary) -> String:
+	if t["kind"] == "signal":
+		return tr("TASK_SIGNAL")
 	if t["kind"] == "build":
 		return GameData.display_name(GameData.facility(t["id"]))
 	if t["kind"] == "repair":
@@ -467,6 +628,8 @@ func task_category(t: Dictionary) -> String:
 		return "repair"
 	if t["kind"] == "treat":
 		return "treat"
+	if t["kind"] == "signal":
+		return "signal"
 	if t["kind"] == "craft":
 		return String(GameData.recipes[t["id"]].get("category", ""))
 	return ""
@@ -506,6 +669,8 @@ func task_mult(s: Survivor, t: Dictionary) -> float:
 	var hc: Dictionary = GameData.config["hero"]
 	if t["kind"] == "treat":
 		return care.treat_mult(s, t)
+	if t["kind"] == "signal":
+		return 1.0   # anyone can work the radio
 	if s.is_hero:
 		return 1.0
 	if s.amputated and t["kind"] != "craft":
@@ -651,12 +816,16 @@ func _finish_task(t: Dictionary) -> void:
 	tasks.erase(t)
 	if t["kind"] == "treat":
 		care.finish_treat(t, worker)
+	elif t["kind"] == "signal":
+		_finish_signal()
 	elif t["kind"] == "repair":
 		gear.finish_repair(t, worker)
 	elif t["kind"] == "build":
 		var fid: String = t["id"]
 		built[fid] = int(built.get(fid, 0)) + 1
 		raids.on_built(fid)
+		if GameData.facility(fid).get("effects", {}).get("garden", false):
+			gardens.append({"crop": "", "grown": 0})
 		for req: String in GameData.facility(fid).get("requires", []):
 			if GameData.items.has(req):
 				wear(req)
@@ -818,6 +987,7 @@ func advance_minute() -> void:
 			s.health = 0.0
 			_collapse(s)
 	_progress_work()
+	_tick_visitors()
 	expeditions.tick()
 	contacts.tick()
 	radio.tick()
@@ -1091,6 +1261,7 @@ func morning() -> void:
 		var daily: Dictionary = eff.get("daily_rain" if rain else "daily", {})
 		for id: String in daily:
 			add_item(id, int(daily[id]) * int(built[fid]))
+	_tick_gardens(rain)
 	salvage_today = 0
 	lit_tonight = false
 	raids.morning()

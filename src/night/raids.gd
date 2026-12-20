@@ -376,6 +376,8 @@ func _remove_one(fid: String) -> void:
 	gs.built[fid] = max(0, int(gs.built.get(fid, 0)) - 1)
 	if durability.has(fid) and not durability[fid].is_empty():
 		durability[fid].remove_at(0)
+	if GameData.facility(fid).get("effects", {}).get("garden", false) and not gs.gardens.is_empty():
+		gs.gardens.pop_back()   # 3.0.11: a broken bed loses what grew in it
 	gs.warn("WARN_FAC_BROKEN", null, {"item": GameData.display_name(GameData.facility(fid))})
 
 

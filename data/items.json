@@ -46,6 +46,11 @@
 			"category": "material"
 		},
 		{
+			"id": "seeds",
+			"name": "ITEM_SEEDS",
+			"category": "material"
+		},
+		{
 			"id": "ingredients",
 			"name": "ITEM_INGREDIENTS",
 			"category": "food_raw",

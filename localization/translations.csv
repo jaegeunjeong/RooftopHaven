@@ -494,3 +494,33 @@ STOCK_MEDICAL,Medical,의약품
 STOCK_GEAR,Tools & gear,도구·장비
 STOCK_OTHER,Other,기타
 GUARD_KEPT,Back on watch when home,돌아오면 다시 경비
+ITEM_SEEDS,Seeds,씨앗
+FAC_GARDEN,Vegetable bed,텃밭
+FAC_COMMS_TOWER,Comms tower,통신탑
+FX_GARDEN,grows sprouts (2 days) or potatoes (4 days); 1 dirty water a day,"새싹(2일)·감자(4일) 재배, 하루 오염수 1"
+FX_SIGNAL,send a signal in the evening: someone may answer and come (trace +2),저녁에 신호 보내기: 생존자가 응답해 찾아옴 (흔적 +2)
+FX_FORECAST,tomorrow's weather,내일 날씨 예보
+WARN_KNOCK,A knock at the door: {names} want in. They join the base,문 두드리는 소리: {names}이(가) 거점에 합류했다
+WARN_SIGNAL_OK,Someone answered the signal: a survivor will come tomorrow around {time},신호에 응답이 왔다: 내일 {time}쯤 생존자가 찾아온다
+WARN_SIGNAL_NONE,No answer to the signal tonight (next time {p}%),오늘 밤은 응답이 없다 (다음엔 {p}%)
+WARN_HARVEST,Harvest from the vegetable bed: {item} {n},텃밭 수확: {item} {n}
+WARN_GARDEN_DRY,No dirty water for the vegetable beds: they did not grow today,텃밭에 줄 오염수가 없어 오늘은 자라지 않았다
+TASK_SIGNAL,Send a signal,신호 보내기
+ROOF,Roof,옥상
+SIGNAL_BUTTON,Send a signal ({p}% answer),신호 보내기 (응답 {p}%)
+SIGNAL_VISITOR,A survivor is coming on day {d} around {time},{d}일째 {time}쯤 생존자가 온다
+GARDEN_PLOT,Bed {n},텃밭 {n}
+GARDEN_EMPTY,empty,비어 있음
+GARDEN_GROWING,{crop} {d}/{days} days,{crop} {d}/{days}일
+PLANT,Sow {crop},{crop} 심기
+CROP_SPROUTS,Sprouts,새싹
+CROP_POTATO,Potatoes,감자
+ARRIVALS_SOON,Alone for now. Someone may come by in the afternoon,아직 혼자다. 오후에 누군가 찾아올지도 모른다
+REASON_NO_TOWER,Needs a comms tower,통신탑 필요
+REASON_SIGNAL_DONE,Already signalled today,오늘은 이미 신호를 보냄
+REASON_SIGNAL_WAIT,Someone is already on the way,이미 누가 오는 중
+REASON_SIGNAL_HOURS,Only 18:00-22:00,18~22시에만
+REASON_FULL,No room for more people,더 받을 자리가 없음
+REASON_NO_SEEDS,No seeds,씨앗 없음
+REASON_BUSY,Already in use,이미 쓰는 중
+TOMORROW,tomorrow,내일

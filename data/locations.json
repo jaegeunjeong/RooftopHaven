@@ -79,6 +79,18 @@
 					"item": "antibiotics",
 					"count": 1,
 					"chance": 0.1
+				},
+				{
+					"blueprint": "comms_tower",
+					"chance": 0.35
+				},
+				{
+					"item": "seeds",
+					"count": [
+						1,
+						2
+					],
+					"chance": 0.25
 				}
 			],
 			"recruit": 0.06,
@@ -127,6 +139,18 @@
 					],
 					"chance": 0.25,
 					"from_day": 6
+				},
+				{
+					"blueprint": "comms_tower",
+					"chance": 0.35
+				},
+				{
+					"item": "seeds",
+					"count": [
+						1,
+						2
+					],
+					"chance": 0.25
 				}
 			],
 			"recruit": 0.08,

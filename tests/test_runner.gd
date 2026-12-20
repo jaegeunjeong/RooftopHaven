@@ -30,6 +30,7 @@ func _ready() -> void:
 	_test_alone_radio()
 	_test_hero_out()
 	_test_item_uses()
+	_test_knock_tower_garden()
 	_test_scripted_player()
 	_test_scripted_player(true)
 	print("TESTS: %s (%d failed)" % ["PASS" if _fails == 0 else "FAIL", _fails])
@@ -44,7 +45,23 @@ func _check(cond: bool, what: String) -> void:
 		print("  FAIL ", what)
 
 
+## The old four-person start (hero, Harin, Seoyeon, Minjun at 80) that most checks were written for.
+## 3.0.11 starts the crafter alone with two arriving at 16:00; _reset_real() plays that.
 func _reset(seed_value: int) -> void:
+	_reset_real(seed_value)
+	for sv: Survivor in GameState.arrive_start_crew():
+		sv.health = 80.0
+		sv.food = 80.0
+		sv.water = 80.0
+		sv.stamina = 80.0
+	var c: Dictionary = GameData.config["start"]["legacy_civilian"]
+	var m := Survivor.new(GameState._next_survivor_id(), String(c["name"]), String(c["job"]), 80.0)
+	GameState.survivors.append(m)
+	GameState.add_item("cloth_bag", 1)
+	GameState.gear.equip(m, "bag", "cloth_bag")
+
+
+func _reset_real(seed_value: int) -> void:
 	GameClock.day = 1
 	GameClock.hour = 6
 	GameClock.minute = 0
@@ -324,7 +341,7 @@ var _careless := false
 func _test_scripted_player(careless: bool = false) -> void:
 	_careless = careless
 	print("scripted player, 30 runs%s" % (" (careless)" if careless else ""))
-	var stats := {"wins": 0, "deaths": 0, "raids": 0, "built": 0, "lost": 0, "broken": 0}
+	var stats := {"wins": 0, "deaths": 0, "raids": 0, "built": 0, "lost": 0, "broken": 0, "towers": 0, "joined": 0, "harvest_runs": 0}
 	var outcomes := {}
 	var wake := func(_i: Dictionary) -> void:
 		if not _careless:
@@ -333,7 +350,7 @@ func _test_scripted_player(careless: bool = false) -> void:
 	var no_answer := func(_p: Dictionary) -> void: GameState.radio.expire.call_deferred()
 	GameState.radio_asked.connect(no_answer)
 	for seed_value in range(100, 130):
-		_reset(seed_value)
+		_reset_real(seed_value)   # 3.0.11: the real start, alone until 16:00
 		while not GameState.ended:
 			if GameClock.minute == 0:
 				_bot_turn()
@@ -343,6 +360,9 @@ func _test_scripted_player(careless: bool = false) -> void:
 		if GameState.result == &"rescued":
 			stats["wins"] += 1
 		stats["deaths"] += GameState.deaths
+		stats["towers"] += 1 if int(GameState.built.get("comms_tower", 0)) > 0 else 0
+		stats["joined"] += GameState.joined
+		stats["harvest_runs"] += 1 if int(GameState.built.get("garden", 0)) > 0 else 0
 		stats["raids"] += GameState.raids.history.size()
 		for r: Dictionary in GameState.raids.history:
 			outcomes[r["result"]] = int(outcomes.get(r["result"], 0)) + 1
@@ -355,6 +375,7 @@ func _test_scripted_player(careless: bool = false) -> void:
 	GameState.radio_asked.disconnect(no_answer)
 	print("    wins %d/30, deaths %d, raids %d %s, facilities standing at the end %.1f/run, broken %d, storeroom raided %d" % [
 			stats["wins"], stats["deaths"], stats["raids"], str(outcomes), stats["built"] / 30.0, stats["broken"], stats["lost"]])
+	print("    comms tower built in %d runs, %d joined later, vegetable beds in %d runs" % [stats["towers"], stats["joined"], stats["harvest_runs"]])
 	if careless:
 		_check(stats["wins"] >= 5 and stats["wins"] <= 24, "a careless player makes it sometimes, not always (%d)" % stats["wins"])
 	else:
@@ -377,13 +398,18 @@ func _bot_turn() -> void:
 				continue
 			if gs.queue_craft(rid):
 				break
-		for fid: String in ["stove", "barricade", "can_alarm", "watch_post", "rain_collector_2", "bed", "nail_board", "barricade",
+		for fid: String in ["stove", "barricade", "garden", "can_alarm", "watch_post", "rain_collector_2", "bed", "nail_board", "barricade", "comms_tower", "garden",
 				"workbench_2", "reinforced_door", "barbed_wire", "watchtower", "rat_trap", "smoker", "infirmary_bed", "bed", "storage_shelf", "campfire"]:
-			var want := 2 if fid in ["barricade", "bed"] else 1
+			var want := 2 if fid in ["barricade", "bed", "garden"] else 1
 			if int(gs.built.get(fid, 0)) + gs._queued(fid) >= want:
 				continue
 			if gs.queue_build(fid):
 				break
+	for i in gs.gardens.size():
+		if gs.plant_blocker(i) == "":
+			gs.plant(i, "sprouts")
+	if gs.signal_blocker() == "":
+		gs.queue_signal()
 	if gs.expeditions.active.is_empty() and GameClock.hour >= 6 and GameClock.hour <= 12 and GameClock.day < int(GameData.config["prototype"]["run_days"]):
 		var team := []
 		for s in gs.survivors:
@@ -586,6 +612,7 @@ func _test_hero_work() -> void:
 	_check(_hero() != null and _hero().name_key == "테스트" and _hero().job == "crafter", "the crafter has the chosen name")
 	GameState.new_run(61)
 	_check(_hero().name_key != "", "no name given: a random one (%s)" % _hero().name_key)
+	GameState.arrive_start_crew()
 	GameClock.hour = 8
 	GameState.add_item("scrap", 10)
 	GameState.add_item("cloth", 10)
@@ -866,7 +893,7 @@ func _test_item_uses() -> void:
 	_check(cost_txt.contains("\u0001") and cost_txt.contains("%d/%d" % [have, have + 1]), "only the short ingredient is marked (%s)" % cost_txt.replace("\u0001", "<").replace("\u0002", ">"))
 	_check(cost_txt.count("\u0001") == 1, "the one we have is not marked")
 	print("the watch stays ticked")
-	GameState.new_run(0, "T")
+	_reset(0)
 	var w: Survivor = GameState._survivor(2)
 	GameState.set_guard(w, true)
 	for i in 60 * 30:
@@ -883,3 +910,66 @@ func _test_item_uses() -> void:
 	_check([GameClock.day, GameClock.hour, GameClock.minute] == before, "the clock holds while a call waits")
 	GameClock.radio_hold = false
 	main.free()
+
+
+func _test_knock_tower_garden() -> void:
+	print("3.0.11 the knock, comms tower, vegetable beds")
+	_reset_real(77)
+	_check(GameState.survivors.size() == 1 and GameState.hero() != null, "the crafter starts alone")
+	_check(not GameState.is_alone(), "not 'alone' before the knock: no radio errands on day 1 morning")
+	_run_minutes(10 * 60 - 1)
+	_check(GameState.survivors.size() == 1, "nobody yet at 15:59")
+	_run_minutes(2)
+	_check(GameState.survivors.size() == 3, "16:00: two survivors knock and join")
+	var jobs := GameState.survivors.map(func(x: Survivor) -> String: return x.job)
+	_check(jobs.has("nurse") and jobs.has("runner"), "the nurse and the runner (%s)" % str(jobs))
+	_check(GameState.survivors[1].gear_id("bag") == "cloth_bag", "they bring their own bags")
+	# tower plans: an early trip brings them for sure after three misses
+	GameState.bp_misses["comms_tower"] = 3
+	GameState.expeditions.dispatch("convenience_store", [GameState.survivors[1].id])
+	GameState.expeditions._finish(GameState.expeditions.active[0])
+	_check(GameState.blueprints.has("comms_tower"), "the fourth early trip brings the comms tower plans")
+	_check(GameState.build_blocker("comms_tower").begins_with("REASON_NEED") or GameState.build_blocker("comms_tower") == "", "plans found: now it is the materials (%s)" % GameState.build_blocker("comms_tower"))
+	# the signal
+	GameState.built["comms_tower"] = 1
+	GameClock.hour = 12
+	_check(GameState.signal_blocker() == "REASON_SIGNAL_HOURS", "signals only in the evening")
+	GameClock.hour = 19
+	GameClock.minute = 0
+	GameState.signal_chance = 1.0
+	var tr0 := GameState.trace
+	_check(GameState.queue_signal(), "19:00: signal queued")
+	_check(GameState.signal_blocker() == "REASON_SIGNAL_DONE", "one signal a day")
+	_run_minutes(70)
+	_check(GameState.trace >= tr0 + 2.0 - 0.01, "the signal adds trace (%.1f -> %.1f)" % [tr0, GameState.trace])
+	_check(not GameState.visitor_at.is_empty(), "someone answered (chance forced to 100%)")
+	var before := GameState.survivors.size()
+	_run_minutes(24 * 60)
+	_check(GameState.survivors.size() == before + 1, "the one who answered came the next day")
+	GameState.signal_chance = 0.0
+	GameState.signal_day = 0
+	GameClock.hour = 19
+	GameState._rng.seed = 5
+	GameState.visitor_at = {}
+	# vegetable beds
+	GameState.add_item("hammer", 1)
+	GameState.add_item("wood", 3)
+	GameState.add_item("plastic", 2)
+	GameClock.hour = 9
+	_check(GameState.queue_build("garden"), "a vegetable bed queued")
+	_run_minutes(4 * 60)
+	_check(GameState.gardens.size() == 1, "built: one bed")
+	GameState.inventory["seeds"] = 0
+	_check(GameState.plant_blocker(0) == "REASON_NO_SEEDS", "no seeds, no sowing")
+	GameState.add_item("seeds", 1)
+	_check(GameState.plant(0, "sprouts") and GameState.count("seeds") == 0, "sprouts sown")
+	GameState.add_item("dirty_water", 5)
+	var ing := GameState.count("ingredients")
+	GameState._tick_gardens(false)
+	_check(GameState.gardens[0]["grown"] == 1, "a day watered: it grows")
+	GameState.inventory["dirty_water"] = 0
+	GameState._tick_gardens(false)
+	_check(GameState.gardens[0]["grown"] == 1, "no water: no growth")
+	GameState._tick_gardens(true)
+	_check(GameState.count("ingredients") == ing + 2 and GameState.gardens[0]["crop"] == "", "rain waters it; ripe in 2 days: ingredients +2")
+

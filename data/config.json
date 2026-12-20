@@ -14,23 +14,31 @@
 				"name": "",
 				"job": "crafter",
 				"hero": true
-			},
-			{
-				"name": "NAME_HARIN",
-				"job": "runner"
-			},
-			{
-				"name": "NAME_SEOYEON",
-				"job": "nurse"
-			},
-			{
-				"name": "NAME_MINJUN",
-				"job": "civilian"
 			}
 		],
-		"equip": {
-			"cloth_bag": 3
+		"arrivals": {
+			"day": 1,
+			"hour": 16,
+			"stats": 70,
+			"bring": {
+				"cloth_bag": 1
+			},
+			"survivors": [
+				{
+					"name": "NAME_HARIN",
+					"job": "runner"
+				},
+				{
+					"name": "NAME_SEOYEON",
+					"job": "nurse"
+				}
+			]
 		},
+		"legacy_civilian": {
+			"name": "NAME_MINJUN",
+			"job": "civilian"
+		},
+		"equip": {},
 		"inventory": {
 			"canned_food": 8,
 			"bottled_water": 8,
@@ -39,8 +47,7 @@
 			"wood": 6,
 			"cloth": 4,
 			"plastic": 3,
-			"fuel": 3,
-			"cloth_bag": 3
+			"fuel": 3
 		},
 		"hero_names": [
 			"HERO_NAME_1",
@@ -50,6 +57,28 @@
 			"HERO_NAME_5",
 			"HERO_NAME_6"
 		]
+	},
+	"garden": {
+		"crops": {
+			"sprouts": {
+				"days": 2,
+				"harvest": {
+					"ingredients": 2
+				}
+			},
+			"potato": {
+				"days": 4,
+				"harvest": {
+					"ingredients": 6
+				}
+			}
+		},
+		"water": {
+			"dirty_water": 1
+		}
+	},
+	"blueprint_pity": {
+		"comms_tower": 3
 	},
 	"hero": {
 		"build_setup_minutes": 30,
@@ -255,7 +284,7 @@
 	"recruit": {
 		"max_people": 6,
 		"visitor_from_day": 3,
-		"visitor_chance": 0.06,
+		"visitor_chance": 0.0,
 		"start_stats": 40,
 		"hurt_chance": 0.3,
 		"civilian_share": 0.2,
