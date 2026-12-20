@@ -6,6 +6,8 @@ extends Node2D
 ## panel asks for the crafter's name. Plain boxes and text on purpose.
 
 const FONT_SIZE := 10
+const SCREEN := Vector2(960, 540)
+const PANEL_W := 392.0
 const BAR_COLORS := {
 	"health": Color(0.80, 0.30, 0.30),
 	"food": Color(0.85, 0.62, 0.30),
@@ -37,6 +39,11 @@ const MISS_OFF := "\u0002"
 @onready var phase_label: Label = $UI/PhaseLabel
 
 var _theme: Theme
+var _world: WorldView
+var _card_panel: PanelContainer
+var _area_buttons: Dictionary = {}
+var _panel_toggle: Button
+var _panel_bg: ColorRect
 var _cards: Dictionary = {}   # survivor id -> {head, bars, gear}
 var _card_box: VBoxContainer
 var _card_ids: Array[int] = []
@@ -77,6 +84,7 @@ var _result: PanelContainer
 
 
 func _ready() -> void:
+	($UI as CanvasLayer).layer = 2   # above the world's light layer
 	_theme = Theme.new()
 	_theme.default_font_size = FONT_SIZE
 	for c in $UI.get_children():
@@ -110,6 +118,14 @@ func _ready() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo:
+		match (event as InputEventKey).keycode:
+			KEY_TAB:
+				_toggle_panel()
+			KEY_Q:
+				_show_area("inside")
+			KEY_E:
+				_show_area("roof")
 	# Debug-only speed keys for testing; the game itself has no pause.
 	if OS.is_debug_build() and event is InputEventKey and event.pressed and not event.echo:
 		var key: int = (event as InputEventKey).keycode
@@ -122,19 +138,40 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _build_ui() -> void:
 	var ui: CanvasLayer = $UI
-	_status = _label(ui, Vector2(8, 22), Vector2(390, 14))
-	_away = _label(ui, Vector2(8, 7), Vector2(466, 14))
+	# 12/20: the base is drawn as a place (WorldView) under the UI; panels sit on the right
+	_world = WorldView.new()
+	add_child(_world)
+	move_child(_world, 0)
+	_world.panel_width = PANEL_W
+	var strip := ColorRect.new()
+	strip.color = Color(0.05, 0.05, 0.06, 0.72)
+	strip.position = Vector2.ZERO
+	strip.size = Vector2(SCREEN.x, 38)
+	strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui.add_child(strip)
+	_panel_bg = ColorRect.new()
+	_panel_bg.color = Color(0.07, 0.075, 0.085, 0.96)
+	_panel_bg.position = Vector2(SCREEN.x - PANEL_W - 4, 38)
+	_panel_bg.size = Vector2(PANEL_W + 4, SCREEN.y - 38)
+	_panel_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui.add_child(_panel_bg)
+	for c: Node in ui.get_children():
+		if c is Label:
+			ui.move_child(c, -1)   # title and clock above the strip
+	_top_bar(ui)
+	_status = _label(ui, Vector2(8, 22), Vector2(SCREEN.x - PANEL_W - 16, 14))
+	_away = _label(ui, Vector2(8, 7), Vector2(SCREEN.x - PANEL_W - 16, 14))
 	_away.clip_text = true
 	_away.add_theme_color_override("font_color", Color(1.0, 0.62, 0.45))
-	_end_label = _label(ui, Vector2(8, 150), Vector2(390, 40))
+	_end_label = _label(ui, Vector2(8, 250), Vector2(SCREEN.x - PANEL_W - 16, 40))
 	_end_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_end_label.add_theme_font_size_override("font_size", 16)
 	_end_label.z_index = 10
 
 	_tabs = TabContainer.new()
 	_tabs.theme = _theme
-	_tabs.position = Vector2(8, 40)
-	_tabs.size = Vector2(384, 314)
+	_tabs.position = Vector2(SCREEN.x - PANEL_W, 40)
+	_tabs.size = Vector2(PANEL_W - 6, 314)
 	ui.add_child(_tabs)
 	_tabs.add_child(_make_base_tab())
 	_build_list = _make_list_tab("TAB_BUILD")
@@ -145,26 +182,30 @@ func _build_ui() -> void:
 
 	var panel := PanelContainer.new()
 	panel.theme = _theme
-	panel.position = Vector2(400, 40)
-	panel.size = Vector2(232, 232)
+	panel.position = Vector2(SCREEN.x - PANEL_W, 358)
+	panel.size = Vector2(PANEL_W - 6, 176)
+	_card_panel = panel
 	ui.add_child(panel)
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.custom_minimum_size = Vector2(226, 226)
+	scroll.custom_minimum_size = Vector2(PANEL_W - 12, 170)
 	panel.add_child(scroll)
 	_card_box = VBoxContainer.new()
 	_card_box.add_theme_constant_override("separation", 4)
 	scroll.add_child(_card_box)
 	_rebuild_cards()
 
-	_log = _label(ui, Vector2(402, 276), Vector2(230, 80))
+	_log = _label(ui, Vector2(8, SCREEN.y - 70), Vector2(SCREEN.x - PANEL_W - 16, 64))
+	_log.add_theme_color_override("font_outline_color", Color(0.05, 0.05, 0.06))
+	_log.add_theme_constant_override("outline_size", 3)
+	_log.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	_log.add_theme_color_override("font_color", Color(0.95, 0.80, 0.55))
 	_log.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_log.clip_text = true
 
 	_popup = PanelContainer.new()
 	_popup.theme = _theme
-	_popup.position = Vector2(110, 70)
+	_popup.position = Vector2(130, 120)
 	_popup.custom_minimum_size = Vector2(300, 0)
 	var ps := StyleBoxFlat.new()
 	ps.bg_color = Color(0.10, 0.11, 0.12, 0.97)
@@ -188,7 +229,7 @@ func _build_ui() -> void:
 
 	_alert = PanelContainer.new()
 	_alert.theme = _theme
-	_alert.position = Vector2(110, 60)
+	_alert.position = Vector2(130, 110)
 	_alert.custom_minimum_size = Vector2(300, 0)
 	var a_style := StyleBoxFlat.new()
 	a_style.bg_color = Color(0.20, 0.07, 0.06, 0.97)
@@ -220,6 +261,52 @@ func _build_ui() -> void:
 	_alert.visible = false
 	ui.add_child(_alert)
 	_build_radio_card(ui)
+
+
+## 7층 / 옥상 switch and the panel toggle (12/20).
+func _top_bar(ui: CanvasLayer) -> void:
+	var bar := HBoxContainer.new()
+	bar.theme = _theme
+	bar.position = Vector2(8, 40)
+	ui.add_child(bar)
+	for a: String in ["inside", "roof"]:
+		var b := Button.new()
+		b.toggle_mode = true
+		b.button_pressed = a == "inside"
+		b.pressed.connect(func() -> void: _show_area(a))
+		bar.add_child(b)
+		_area_buttons[a] = b
+	_panel_toggle = Button.new()
+	_panel_toggle.theme = _theme
+	_panel_toggle.text = tr("PANEL_HIDE")
+	_panel_toggle.position = Vector2(SCREEN.x - PANEL_W - 70, 40)
+	_panel_toggle.pressed.connect(_toggle_panel)
+	ui.add_child(_panel_toggle)
+	_refresh_area_buttons()
+
+
+func _show_area(a: String) -> void:
+	_world.show_area(a)
+	_refresh_area_buttons()
+
+
+func _refresh_area_buttons() -> void:
+	if _world == null:
+		return
+	for a: String in _area_buttons:
+		var b: Button = _area_buttons[a]
+		b.button_pressed = _world.area_shown == a
+		b.text = "%s (%d)" % [tr("AREA_" + a.to_upper()), _world.people_on(a)]
+
+
+func _toggle_panel() -> void:
+	var show := not _tabs.visible
+	_tabs.visible = show
+	_card_panel.visible = show
+	_panel_bg.visible = show
+	_world.panel_width = PANEL_W if show else 0.0
+	_panel_toggle.text = tr("PANEL_HIDE") if show else tr("PANEL_SHOW")
+	_panel_toggle.position.x = (SCREEN.x - PANEL_W - 70) if show else (SCREEN.x - 78)
 
 
 func _make_base_tab() -> Control:
@@ -270,6 +357,7 @@ func _label(parent: Node, pos: Vector2, sz: Vector2) -> Label:
 # ------------------------------------------------------------------ refresh
 
 func _on_minute_changed(day: int, hour: int, minute: int) -> void:
+	_refresh_area_buttons()
 	clock_label.text = "%s %d  %02d:%02d" % [tr("DAY"), day, hour, minute]
 	if minute % 10 == 0:
 		_refresh_status()
@@ -1352,7 +1440,7 @@ func _process(_delta: float) -> void:
 func _build_radio_card(ui: CanvasLayer) -> void:
 	_radio = PanelContainer.new()
 	_radio.theme = _theme
-	_radio.position = Vector2(96, 44)
+	_radio.position = Vector2(120, 90)
 	_radio.custom_minimum_size = Vector2(300, 0)
 	var st := StyleBoxFlat.new()
 	st.bg_color = Color(0.07, 0.12, 0.10, 0.97)
@@ -1446,7 +1534,7 @@ func _show_result(r: StringName, score_value: int) -> void:
 		_result.queue_free()
 	_result = PanelContainer.new()
 	_result.theme = _theme
-	_result.position = Vector2(60, 30)
+	_result.position = Vector2(220, 60)
 	_result.custom_minimum_size = Vector2(520, 300)
 	var st := StyleBoxFlat.new()
 	st.bg_color = Color(0.06, 0.065, 0.075, 0.98)
@@ -1557,7 +1645,7 @@ func _show_start() -> void:
 	GameClock.set_process(false)
 	_start = PanelContainer.new()
 	_start.theme = _theme
-	_start.position = Vector2(150, 90)
+	_start.position = Vector2(310, 150)
 	_start.custom_minimum_size = Vector2(340, 0)
 	var st := StyleBoxFlat.new()
 	st.bg_color = Color(0.06, 0.065, 0.075, 0.98)

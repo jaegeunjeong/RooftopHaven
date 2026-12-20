@@ -65,6 +65,8 @@ var _pl_fire: Sprite2D
 
 
 func _ready() -> void:
+	if get_tree().root.content_scale_size.x != 640 and not "--wide" in OS.get_cmdline_user_args():
+		get_tree().root.content_scale_size = Vector2i(640, 360)   # these demos were made for 640x360
 	_rng.seed = 7
 	if _wide:
 		get_tree().root.content_scale_size = Vector2i(960, 540)

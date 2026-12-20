@@ -524,3 +524,7 @@ REASON_FULL,No room for more people,더 받을 자리가 없음
 REASON_NO_SEEDS,No seeds,씨앗 없음
 REASON_BUSY,Already in use,이미 쓰는 중
 TOMORROW,tomorrow,내일
+AREA_INSIDE,Top floor,7층
+AREA_ROOF,Roof,옥상
+PANEL_HIDE,Hide ▸,접기 ▸
+PANEL_SHOW,◂ Menu,◂ 메뉴

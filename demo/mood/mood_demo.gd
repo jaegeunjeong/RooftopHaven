@@ -37,6 +37,8 @@ var _rng := RandomNumberGenerator.new()
 
 
 func _ready() -> void:
+	if get_tree().root.content_scale_size.x != 640 and not "--wide" in OS.get_cmdline_user_args():
+		get_tree().root.content_scale_size = Vector2i(640, 360)   # these demos were made for 640x360
 	_rng.seed = 7
 	data = JSON.parse_string(FileAccess.get_file_as_string(ART + "scene.json"))
 	_font = load(ART + "Galmuri7.ttf")
