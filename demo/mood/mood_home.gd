@@ -14,9 +14,10 @@ extends Node2D
 ## Record: put an override.cfg with a 960x540 viewport and window next to project.godot, then
 ##   godot --path . --write-movie out/f.png --fixed-fps 30 --quit-after 870 res://demo/mood/mood_home.tscn
 
-## 12/20 `-- --big`: close-up. The world drawn 3x (320x180 of it in view), the camera follows
-## the hero, and the furniture is sized to the people (art_home_big, scene_home_export.py --big).
-## Mouse wheel: 2x (whole floor) .. 4x; right/middle drag looks around; Space back to the hero.
+## 12/20 `-- --big`: the furniture sized to the people (art_home_big, scene_home_export.py --big)
+## and people about 42 tall (temporary 1.5x sheets from upscale_sheet.py until the 48px PixelLab
+## ones). Opens at 2x (the whole floor); mouse wheel 2x..4x, the camera follows the hero;
+## right/middle drag looks around; Space back to the hero.
 var _big: bool = "--big" in OS.get_cmdline_user_args()
 var ART: String = "res://demo/mood/art_home_big/" if _big else "res://demo/mood/art_home/"
 const PL := "res://assets/ai_trial/m1/"
@@ -69,7 +70,7 @@ func _ready() -> void:
 	_font.hinting = TextServer.HINTING_NONE
 	_font.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
 	_cam = Camera2D.new()
-	_zoom_to = 3.0 if _big else 2.0
+	_zoom_to = 2.0
 	_cam.zoom = Vector2(_zoom_to, _zoom_to)
 	_cam.position = Vector2(240, 135)
 	add_child(_cam)
@@ -210,12 +211,12 @@ func _person(script: GDScript, area: String, look: String, start: Vector2, list:
 	var w := Node2D.new()
 	w.set_script(script)
 	(_areas[area]["sort"] as Node2D).add_child(w)
-	w.call("use_big_sheet")
-	w.set("speed", 62.0)
+	w.call("use_big_sheet", 1.5 if _big else 1.0)
+	w.set("speed", 76.0 if _big else 62.0)
 	var steps: Array[Dictionary] = []
 	for s: Dictionary in list:
 		steps.append(s)
-	w.call("setup_steps", load(PL + look + ".png"), 0, start, steps)
+	w.call("setup_steps", load(PL + look + ("_x15" if _big else "") + ".png"), 0, start, steps)
 	_people.append(w)
 	return w
 
@@ -224,9 +225,9 @@ func _route(script: GDScript, area: String, look: String, pts: Array[Vector2], w
 	var w := Node2D.new()
 	w.set_script(script)
 	(_areas[area]["sort"] as Node2D).add_child(w)
-	w.call("use_big_sheet")
-	w.set("speed", 40.0)
-	w.call("setup", load(PL + look + ".png"), 0, pts, waits, start_wait)
+	w.call("use_big_sheet", 1.5 if _big else 1.0)
+	w.set("speed", 48.0 if _big else 40.0)
+	w.call("setup", load(PL + look + ("_x15" if _big else "") + ".png"), 0, pts, waits, start_wait)
 	_people.append(w)
 
 

@@ -7,6 +7,7 @@ extends Node2D
 ## Sprite sheet: rows = looks; columns = down, up, side0, side1, work0, work1 (16x24 each).
 ## Or, with use_big_sheet() (M1 PixelLab hero): 44x44 cells, rows walk south / north / east
 ## (8 frames each), row 3 = idle south, idle north, idle east, work0, work1; feet at y=37.
+## use_big_sheet(1.5): the same layout in 66x66 cells (12/20 people about 42 tall), feet at y=56.
 
 signal cue(name: String)
 signal hammer
@@ -31,6 +32,7 @@ var _step: int = -1
 var _step_left: float = 0.0
 var _last_work_col: int = 4
 var _big: bool = false
+var _scale: float = 1.0
 var _moving: bool = false
 var _released: Dictionary = {}
 
@@ -39,8 +41,9 @@ func release(name: String) -> void:
 	_released[name] = true
 
 
-func use_big_sheet() -> void:
+func use_big_sheet(scale: float = 1.0) -> void:
 	_big = true
+	_scale = scale
 	queue_redraw()
 
 
@@ -82,8 +85,9 @@ func _make_sprite(sheet: Texture2D) -> void:
 func _draw() -> void:
 	# soft feet shadow, drawn before the sprite (children draw after the parent)
 	if _big:
-		draw_rect(Rect2(-9, -2, 18, 4), Color(0, 0, 0, 0.18))
-		draw_rect(Rect2(-6, -1, 12, 3), Color(0, 0, 0, 0.16))
+		var k := _scale
+		draw_rect(Rect2(-9 * k, -2 * k, 18 * k, 4 * k), Color(0, 0, 0, 0.18))
+		draw_rect(Rect2(-6 * k, -1 * k, 12 * k, 3 * k), Color(0, 0, 0, 0.16))
 		return
 	draw_rect(Rect2(-6, -1, 12, 3), Color(0, 0, 0, 0.2))
 	draw_rect(Rect2(-4, -1, 8, 2), Color(0, 0, 0, 0.15))
@@ -202,9 +206,10 @@ func _set_frame(col: int, flip: bool, bob: int = 0) -> void:
 				cell = Vector2i(f, 2) if _moving else Vector2i(2, 3)
 			4, 5:
 				cell = Vector2i(col - 1, 3)
-		_sprite.region_rect = Rect2(cell.x * 44, cell.y * 44, 44, 44)
+		var c := roundf(44.0 * _scale)
+		_sprite.region_rect = Rect2(cell.x * c, cell.y * c, c, c)
 		_sprite.flip_h = flip
-		_sprite.offset = Vector2(-22, -37)
+		_sprite.offset = Vector2(-roundf(22.0 * _scale), -roundf(37.0 * _scale))
 		return
 	_sprite.region_rect = Rect2(col * CELL.x, row * CELL.y, CELL.x, CELL.y)
 	_sprite.flip_h = flip
