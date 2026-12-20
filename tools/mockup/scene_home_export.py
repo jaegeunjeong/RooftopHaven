@@ -8,12 +8,15 @@ with a sand-buried, ruined city seven floors below. Everything is graded toward 
 Each has an _emissive.png (window light, embers, the tower's red lamp) and scene.json lists
 lights, door, and the spots people stand at. PixelLab sprites (bench, collector, people) are
 placed by the engine.
-Usage: python3 scene_home_export.py <out_dir>"""
+12/20 --big: the furniture sized to the 30px people (bench 72px wide, stove, table, crates),
+for the 3x close-up demo; the engine then draws a code bench instead of the PixelLab one.
+Usage: python3 scene_home_export.py <out_dir> [--big]"""
 import math, random, sys, os, json
 import numpy as np
 from PIL import Image
 
 OUT = sys.argv[1]
+BIG = '--big' in sys.argv
 os.makedirs(OUT, exist_ok=True)
 W, H = 480, 270
 rng = random.Random(13)
@@ -263,14 +266,25 @@ rect(380, 12, 14, 26, (150, 140, 116)); outline(379, 11, 16, 28)             # c
 for k in range(8):
     rect(382 + (k % 3) * 4, 16 + (k // 3) * 6, 3, 1, (130, 50, 40))
 # stove: an oil-drum stove, flue up the wall
-rect(80, 8, 4, 58, (60, 58, 60)); rect(80, 8, 1, 58, (84, 82, 84))
-box(66, 62, 32, 14, 16, (66, 64, 64), (50, 48, 48))
-ellipse(82, 68, 8, 4, (38, 36, 36)); ellipse(82, 68, 5, 2, (56, 52, 50))
-for (dx, dy) in [(-6, 22), (-2, 24), (2, 23), (6, 22), (0, 26)]:
-    glow(82 + dx, 62 + dy, (255, 130, 50))
-rect(76, 80, 12, 4, (24, 20, 18))
-rubble(70, 98, 6, 6, cols=((40, 38, 36), (60, 56, 52)))                     # ash and cinders
-STOVE = (82, 84)
+if not BIG:
+    rect(80, 8, 4, 58, (60, 58, 60)); rect(80, 8, 1, 58, (84, 82, 84))
+    box(66, 62, 32, 14, 16, (66, 64, 64), (50, 48, 48))
+    ellipse(82, 68, 8, 4, (38, 36, 36)); ellipse(82, 68, 5, 2, (56, 52, 50))
+    for (dx, dy) in [(-6, 22), (-2, 24), (2, 23), (6, 22), (0, 26)]:
+        glow(82 + dx, 62 + dy, (255, 130, 50))
+    rect(76, 80, 12, 4, (24, 20, 18))
+    rubble(70, 98, 6, 6, cols=((40, 38, 36), (60, 56, 52)))                     # ash and cinders
+    STOVE = (82, 84)
+else:   # a bigger drum stove with a kettle; the flue climbs the wall
+    rect(74, 6, 6, 60, (60, 58, 60)); rect(74, 6, 2, 60, (84, 82, 84)); rect(70, 30, 14, 3, (70, 68, 68))
+    box(56, 58, 42, 18, 22, (66, 64, 64), (50, 48, 48))
+    ellipse(77, 66, 12, 6, (38, 36, 36)); ellipse(77, 66, 8, 3, (56, 52, 50))
+    rect(62, 61, 8, 6, (110, 108, 104)); rect(63, 59, 5, 2, (130, 128, 124)); rect(70, 62, 3, 1, (110, 108, 104))   # kettle
+    rect(68, 82, 18, 8, (24, 20, 18)); outline(67, 81, 20, 10, (40, 38, 36))
+    for (dx, dy) in [(-6, 22), (-2, 24), (2, 23), (6, 22), (0, 26), (-4, 26), (4, 27)]:
+        glow(77 + dx, 64 + dy, (255, 130, 50))
+    rubble(64, 104, 8, 6, cols=((40, 38, 36), (60, 56, 52)))
+    STOVE = (77, 90)
 # shelf along the left wall: half empty now
 box(12, 96, 22, 112, 6, (100, 74, 52), (78, 56, 40))
 for i, y in enumerate(range(102, 204, 12)):
@@ -281,11 +295,31 @@ for i, y in enumerate(range(102, 204, 12)):
         col = [(150, 150, 144), (150, 70, 54), (84, 108, 130), (136, 110, 70), (108, 130, 84)][(i + j) % 5]
         rect(15 + j * 6, y - 6, 4, 6, col); rect(15 + j * 6, y - 6, 4, 1, lighten(col, 26))
 # crates and a sack of scrap by the bench
-box(186, 70, 22, 10, 10, (124, 92, 60), (96, 70, 46))
-rect(190, 74, 14, 1, (88, 64, 42))
-ellipse(102, 112, 9, 6, (114, 106, 90)); ellipse(100, 110, 4, 2, (138, 130, 112))
-for (x, y) in [(96, 106), (104, 112)]:
-    rect(x, y, 4, 2, (136, 136, 140))
+if not BIG:
+    box(186, 70, 22, 10, 10, (124, 92, 60), (96, 70, 46))
+    rect(190, 74, 14, 1, (88, 64, 42))
+    ellipse(102, 112, 9, 6, (114, 106, 90)); ellipse(100, 110, 4, 2, (138, 130, 112))
+    for (x, y) in [(96, 106), (104, 112)]:
+        rect(x, y, 4, 2, (136, 136, 140))
+else:   # the workbench itself (72px), crates stacked by it, a sack of scrap
+    BX, BY = 110, 60
+    shadow(BX + 4, BY + 4, 72, 36, 0.35)
+    for x in (BX + 2, BX + 66):
+        rect(x, BY + 26, 5, 12, (70, 50, 36))
+    box(BX, BY, 72, 22, 12, (128, 96, 62), (98, 72, 48), sh=False, tex=0.05)
+    for k in range(1, 4):
+        rect(BX + k * 18, BY + 1, 1, 21, (110, 82, 54))
+    rect(BX + 6, BY + 6, 18, 5, (150, 152, 156)); rect(BX + 6, BY + 6, 18, 1, (180, 182, 186))   # a steel plate
+    rect(BX + 30, BY + 4, 4, 14, (100, 72, 48)); rect(BX + 27, BY + 3, 10, 4, (84, 84, 88))        # hammer
+    rect(BX + 44, BY + 8, 20, 3, (140, 140, 144)); rect(BX + 44, BY + 12, 14, 3, (110, 112, 116))   # pipes
+    rect(BX + 60, BY + 2, 9, 7, (70, 72, 76)); rect(BX + 61, BY + 3, 7, 2, (100, 102, 106))       # vice
+    rect(BX + 8, BY + 24, 10, 6, (70, 54, 40)); rect(BX + 40, BY + 24, 16, 6, (70, 54, 40))       # drawers
+    rect(BX + 12, BY + 26, 2, 1, (150, 140, 100)); rect(BX + 47, BY + 26, 2, 1, (150, 140, 100))
+    box(190, 64, 30, 14, 14, (124, 92, 60), (96, 70, 46)); rect(194, 70, 22, 1, (88, 64, 42))
+    box(194, 52, 22, 10, 10, (132, 100, 66), (100, 74, 48)); rect(197, 56, 16, 1, (88, 64, 42))
+    ellipse(98, 116, 12, 8, (114, 106, 90)); ellipse(96, 113, 6, 3, (138, 130, 112))
+    for (x, y) in [(90, 110), (100, 118), (104, 112)]:
+        rect(x, y, 5, 2, (136, 136, 140))
 # caved-in corner (bottom-left): the ceiling came down; a light shaft through the hole
 RUBBLE = (70, 236)
 ellipse(70, 240, 54, 26, (100, 96, 90))
@@ -309,13 +343,23 @@ rect(196, 140, 100, 3, (126, 104, 72)); rect(196, 199, 100, 3, (126, 104, 72))
 for (x, y, w, h) in [(270, 180, 26, 22), (196, 186, 18, 16)]:      # torn away, planks show
     rect(x, y, w, h, (98, 76, 58)); rect(x, y, w, 1, (60, 46, 38))
 sand_drift(240, 196, 26, 5, 0.7)
-box(222, 156, 48, 20, 8, (112, 84, 58), (88, 64, 44))
-rect(222, 156, 10, 4, (90, 70, 50))                                # a chipped corner
-box(208, 166, 12, 8, 6, (124, 92, 60), (96, 70, 46))
-rect(276, 170, 14, 6, (96, 70, 46)); rect(278, 168, 10, 2, (124, 92, 60)); outline(275, 167, 16, 10)   # crate on its side
-rect(230, 160, 8, 6, (170, 168, 158)); rect(244, 162, 10, 4, (136, 136, 140))   # plate, knife
-rect(258, 158, 3, 6, (220, 210, 180)); glow(259, 157, (255, 210, 130)); glow(259, 156, (255, 236, 170))
-CANDLE = (259, 156)
+if not BIG:
+    box(222, 156, 48, 20, 8, (112, 84, 58), (88, 64, 44))
+    rect(222, 156, 10, 4, (90, 70, 50))                                # a chipped corner
+    box(208, 166, 12, 8, 6, (124, 92, 60), (96, 70, 46))
+    rect(276, 170, 14, 6, (96, 70, 46)); rect(278, 168, 10, 2, (124, 92, 60)); outline(275, 167, 16, 10)   # crate on its side
+    rect(230, 160, 8, 6, (170, 168, 158)); rect(244, 162, 10, 4, (136, 136, 140))   # plate, knife
+    rect(258, 158, 3, 6, (220, 210, 180)); glow(259, 157, (255, 210, 130)); glow(259, 156, (255, 236, 170))
+    CANDLE = (259, 156)
+else:   # a proper table and stools for people this size
+    box(212, 148, 68, 28, 12, (112, 84, 58), (88, 64, 44))
+    rect(212, 148, 12, 5, (90, 70, 50))
+    for (x, y) in [(196, 160), (284, 158)]:
+        box(x, y, 14, 10, 8, (124, 92, 60), (96, 70, 46))
+    rect(226, 154, 12, 8, (170, 168, 158)); rect(228, 156, 8, 4, (140, 120, 90))   # plate of beans
+    rect(244, 158, 14, 3, (136, 136, 140)); rect(262, 154, 6, 8, (150, 150, 144))  # knife, can
+    rect(256, 150, 4, 9, (220, 210, 180)); glow(257, 149, (255, 210, 130)); glow(258, 149, (255, 210, 130)); glow(257, 148, (255, 236, 170))
+    CANDLE = (257, 148)
 # beds: two stained mattresses on the floor, one ripped, and a lantern crate between them
 for bi, (bx, by, blanket) in enumerate([(392, 104, (84, 98, 76)), (392, 176, (110, 80, 70))]):
     shadow(bx + 3, by + 3, 66, 32, 0.3)
@@ -555,7 +599,7 @@ data = {
         ],
         'windows': [[x + w // 2, y + h + 40] for (x, y, w, h) in WINDOWS],
         'door': [DOOR[0] + DOOR[2] // 2, WALL_Y + 4], 'door_open_at': list(DOOR_OPEN_AT),
-        'bench_feet': [146, 92], 'hero_work': [146, 104], 'stairs': [43, WALL_Y + 6],
+        'bench_feet': [146, 92], 'hero_work': [146, 106] if BIG else [146, 104], 'code_bench': BIG, 'stairs': [43, WALL_Y + 6],
         'sand_window': [330, 50],
     },
     'roof': {

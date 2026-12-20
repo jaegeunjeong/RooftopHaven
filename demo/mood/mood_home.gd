@@ -14,7 +14,10 @@ extends Node2D
 ## Record: put an override.cfg with a 960x540 viewport and window next to project.godot, then
 ##   godot --path . --write-movie out/f.png --fixed-fps 30 --quit-after 870 res://demo/mood/mood_home.tscn
 
-const ART := "res://demo/mood/art_home/"
+## 12/20 `-- --big`: close-up. The world drawn 3x (320x180 of it in view), the camera follows
+## the hero, and the furniture is sized to the people (art_home_big, scene_home_export.py --big).
+var _big: bool = "--big" in OS.get_cmdline_user_args()
+var ART: String = "res://demo/mood/art_home_big/" if _big else "res://demo/mood/art_home/"
 const PL := "res://assets/ai_trial/m1/"
 const LENGTH := 29.0
 const SWITCH := 15.0          # inside -> roof (black fade 14.2 .. 15.8)
@@ -30,6 +33,9 @@ var _lights: Array[Dictionary] = []  # {"light", "energy", "flicker", "blink", "
 var _window_lights: Array[PointLight2D] = []
 var _people: Array[Node2D] = []
 var _hero: Node2D
+var _hero_roof: Node2D
+var _cam: Camera2D
+var _tag_at := Vector2.ZERO
 var _door_open: Sprite2D
 var _sparks: CPUParticles2D
 var _rain: CPUParticles2D
@@ -59,10 +65,10 @@ func _ready() -> void:
 	_font.antialiasing = TextServer.FONT_ANTIALIASING_NONE
 	_font.hinting = TextServer.HINTING_NONE
 	_font.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
-	var cam := Camera2D.new()
-	cam.zoom = Vector2(2, 2)
-	cam.position = Vector2(240, 135)
-	add_child(cam)
+	_cam = Camera2D.new()
+	_cam.zoom = Vector2(3, 3) if _big else Vector2(2, 2)
+	_cam.position = Vector2(240, 135)
+	add_child(_cam)
 	_modulate = CanvasModulate.new()
 	add_child(_modulate)
 	var glow_layer := CanvasLayer.new()
@@ -123,7 +129,8 @@ func _build_lights() -> void:
 
 func _build_props() -> void:
 	var ins: Dictionary = data["inside"]
-	_prop("inside", PL + "workbench.png", _v(ins["bench_feet"]))
+	if not bool(ins.get("code_bench", false)):
+		_prop("inside", PL + "workbench.png", _v(ins["bench_feet"]))
 	_prop("roof", PL + "rain_collector.png", _v(data["roof"]["collector_feet"]))
 	_door_open = Sprite2D.new()
 	_door_open.texture = load(ART + "door_open.png")
@@ -184,6 +191,7 @@ func _build_people() -> void:
 		{"wait": 0.3, "col": 1}, {"cue": "signal"}, {"work": 5.0}, {"cue": "reply"}, {"wait": 30.0, "col": 1},
 	])
 	h2.connect("cue", _on_cue)
+	_hero_roof = h2
 	var bp: Array[Vector2] = []
 	for a: Array in rf["seoyeon_route"]:
 		bp.append(_v(a))
@@ -317,6 +325,7 @@ func _on_hammer() -> void:
 
 func _show_tag(text: String, at: Vector2, secs: float = 1.8) -> void:
 	_tag.text = text
+	_tag_at = at
 	_tag.position = at
 	_tag.visible = true
 	_tag_left = secs
@@ -333,6 +342,8 @@ func _process(delta: float) -> void:
 
 func _apply(delta: float) -> void:
 	var on_roof := t >= SWITCH
+	if _big:
+		_follow(_hero_roof if on_roof else _hero, delta, absf(t - SWITCH) < 0.05 or t < 0.05)
 	(_areas["inside"]["world"] as Node2D).visible = not on_roof
 	(_areas["inside"]["glow"] as Node2D).visible = not on_roof
 	(_areas["roof"]["world"] as Node2D).visible = on_roof
@@ -371,6 +382,18 @@ func _apply(delta: float) -> void:
 	_clock.text = "DAY 2   %02d:%02d   %s   생존자 %d" % [floori(minutes / 60.0), minutes % 60, weather, _crew]
 	_place.text = "옥상 — 빗물 · 통신탑 · 텃밭" if on_roof else "7층 — 생활 · 제작"
 	_queue.text = _queue_text(on_roof)
+
+
+## Close-up: keep the hero in view, inside the 480x270 area; tags stay pinned to the world.
+func _follow(who: Node2D, delta: float, snap: bool) -> void:
+	var half := Vector2(960, 540) / _cam.zoom / 2.0
+	var target := (who.position + Vector2(0, -12)).clamp(half, Vector2(480, 270) - half)
+	_cam.position = target if snap else _cam.position.lerp(target, 1.0 - exp(-delta * 3.0))
+	if _tag.visible:
+		var p := (_tag_at - _cam.position) * _cam.zoom.x / 2.0 + Vector2(240, 135)
+		p.x = clampf(p.x, 4.0, 476.0 - _tag.size.x)
+		p.y = clampf(p.y, 4.0, 200.0)
+		_tag.position = p
 
 
 func _queue_text(on_roof: bool) -> String:
