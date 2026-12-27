@@ -1,9 +1,11 @@
 class_name YardActor
 extends Node2D
 ## One person (or infected) in the yard trial. Walks a list of points; the yard decides the rest.
-## Sheets: 96px cells, feet at y=88, one file per action.
+## Sheets: 96px cells, feet at y=88, one file per action, as many frames as the file is wide.
+## Weapons are separate pictures laid on the hands (hands.json: grip and angle for every frame).
 
-const ACTIONS: Array[String] = ["walk_front", "walk_back", "walk_right", "idle_front", "idle_back", "idle_right"]
+const WEAPON := "res://art/yard/weapon/weapon_"
+const LOOPS := {"hammer_back": 0.075, "hammer_right": 0.11}
 
 var who := ""
 var title := ""
@@ -22,24 +24,31 @@ var post := -1               # crew: the piece they were given, or 100 + tower i
 var at_slot := -1            # crew: the piece they are covering right now
 var nailed := false          # infected: already stepped on the nails
 var goal := -1               # infected: the slot it goes for
-var lunge := 0.0
 var _sheets: Dictionary = {}
+var _hands: Dictionary = {}
 var _sprite := Sprite2D.new()
 var _held: Sprite2D
 var _anim := randf() * 2.0
 var _dir := Vector2.DOWN
+var _act := ""               # a one-off action being played
+var _act_t := 0.0
+var _act_len := 0.5
+var freeze_last := false      # stay on the last frame (a body on the ground)
 
 
 func setup(p_who: String, base: String, at: Vector2) -> void:
 	who = p_who
 	position = at
-	for a in ACTIONS:
-		_sheets[a] = load(base + a + ".png")
-	if who == "hero":
-		_sheets["hammer_back"] = load(base + "hammer_back.png")
-		_sheets["hammer_right"] = load(base + "hammer_right.png")
+	for a: String in ["walk_front", "walk_back", "walk_right", "idle_front", "idle_back", "idle_right", "hammer_back", "hammer_right",
+			"swing_front", "swing_right", "thrust_front", "shoot_front", "throw_front", "hurt_front", "down",
+			"pound_back", "pull_back", "attack_right", "hurt_back", "hurt_right", "fall"]:
+		if ResourceLoader.exists(base + a + ".png"):
+			_sheets[a] = load(base + a + ".png")
+	if FileAccess.file_exists(base + "hands.json"):
+		_hands = JSON.parse_string(FileAccess.get_file_as_string(base + "hands.json"))
 	_sprite.centered = false
 	_sprite.region_enabled = true
+	_sprite.offset = Vector2(-48, -88)
 	add_child(_sprite)
 	_show()
 
@@ -48,9 +57,7 @@ func arm(p_weapon: String) -> YardActor:
 	weapon = p_weapon
 	if _held == null:
 		_held = Sprite2D.new()
-		_held.offset = Vector2(0, -12)
 		add_child(_held)
-	_held.texture = load("res://demo/yard/art/weapon_%s.png" % weapon)
 	return self
 
 
@@ -58,10 +65,21 @@ func moving() -> bool:
 	return not path.is_empty()
 
 
+## Play an action once over what they are doing (a swing, a shot, a flinch).
+func play(action: String, secs: float) -> void:
+	if _sheets.has(action) and not down:
+		_act = action
+		_act_t = 0.0
+		_act_len = secs
+
+
 func _process(delta: float) -> void:
 	_anim += delta
 	cool = maxf(0.0, cool - delta)
-	lunge = move_toward(lunge, 0.0, delta * 24.0)
+	if _act != "":
+		_act_t += delta
+		if _act_t >= _act_len and not freeze_last:
+			_act = ""
 	if down:
 		path.clear()
 	var left := speed * delta
@@ -78,45 +96,64 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 
+func _frames(a: String) -> int:
+	return int((_sheets[a] as Texture2D).get_width() / 96.0)
+
+
 func _show() -> void:
 	var a := "idle_" + ("right" if face == "left" else face)
 	var f := int(_anim / 0.8) % 2
 	var flip := face == "left"
-	if moving():
+	if down:
+		a = "down" if _sheets.has("down") else "idle_front"
+		f = 0
+	elif moving():
 		f = int(_anim * speed / 9.4) % 8
 		if absf(_dir.x) > absf(_dir.y):
 			a = "walk_right"
 			flip = _dir.x < 0.0
 		else:
 			a = "walk_front" if _dir.y > 0.0 else "walk_back"
+	elif _act != "":
+		a = _act
+		f = mini(_frames(a) - 1, int(_act_t / _act_len * _frames(a)))
 	elif hammer != "":
 		a = "hammer_" + hammer
 		flip = false
-		f = int(_anim / 0.075) % 12 if hammer == "back" else [0, 1, 1, 2, 2, 3, 4, 4, 5, 5][int(_anim / 0.09) % 10]
+		f = int(_anim / float(LOOPS[a])) % _frames(a)
+	elif not _sheets.has(a):
+		a = a.replace("idle", "walk")        # the infected have no idle: they sway on the spot
+		f = 2 + int(_anim / 0.6) % 2
 	_sprite.texture = _sheets[a]
 	_sprite.region_rect = Rect2(f * 96, 0, 96, 96)
 	_sprite.flip_h = flip
-	_sprite.offset = Vector2(-48, -88)
-	var push := Vector2.ZERO
-	match face:
-		"back": push = Vector2(0, -lunge)
-		"front": push = Vector2(0, lunge)
-		"right": push = Vector2(lunge, 0)
-		"left": push = Vector2(-lunge, 0)
-	_sprite.position = Vector2(0, -lift) + push
-	_sprite.rotation = -PI / 2.0 if down else 0.0
-	_sprite.modulate = Color(0.75, 0.6, 0.6) if down else Color.WHITE
-	if _held:
-		_held.visible = guard and not down
-		var side := -1.0 if face == "left" or (moving() and _dir.x < -0.5) else 1.0
-		var swing := lunge / 7.0
-		var hand := Vector2(-17, -33) if face == "front" and not moving() else Vector2(12 * side, -34)
-		var lean := -0.25 if face == "front" and not moving() else 0.35 * side
-		var hit := lean + swing * (-2.4 if face == "front" and not moving() else 1.5 * side)
-		if weapon == "spear" or weapon == "crossbow":      # these point instead of swinging
-			hit = lerpf(lean, PI if face == "front" else PI / 2.0 * side, minf(1.0, swing * 1.6))
-		_held.position = hand + Vector2(0, -lift) + push
-		_held.rotation = hit
+	_sprite.position = Vector2(0, -lift)
+	var fallen := down and not _sheets.has("down")
+	_sprite.rotation = -PI / 2.0 if fallen else 0.0
+	_sprite.modulate = Color(0.8, 0.65, 0.62) if down else Color.WHITE
+	_hold(a, f, flip)
+
+
+func _hold(a: String, f: int, flip: bool) -> void:
+	if _held == null:
+		return
+	_held.visible = guard and not down and _hands.has(a) and not a.ends_with("back") and a != "throw_front"
+	if not _held.visible:
+		return
+	var hand: Dictionary = _hands[a][f]["right"]
+	var at := Vector2(float(hand["x"]) - 48.0, float(hand["y"]) - 88.0)
+	var turn := deg_to_rad(float(hand["angle"]))
+	var art := weapon
+	if a == "thrust_front" or a == "shoot_front":      # held in both hands, pointing at the road
+		art = weapon + "_front"
+		turn = 0.0
+	elif weapon == "crossbow" and a.ends_with("right"):
+		art = "crossbow_right"
+		turn = 0.0
+	_held.texture = load(WEAPON + art + ".png")
+	_held.position = Vector2(-at.x if flip else at.x, at.y - lift)
+	_held.rotation = -turn if flip else turn
+	_held.flip_h = flip
 
 
 func _draw() -> void:

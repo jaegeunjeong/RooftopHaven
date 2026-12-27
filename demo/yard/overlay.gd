@@ -27,10 +27,6 @@ func _draw() -> void:
 					draw_rect(Rect2(at.x - 44, at.y - 88 + k * 11, 1, 6), Color(1, 0.92, 0.7, 0.45))
 					draw_rect(Rect2(at.x + 43, at.y - 88 + k * 11, 1, 6), Color(1, 0.92, 0.7, 0.45))
 				draw_string(ThemeDB.fallback_font, at + Vector2(-44, -40), "망루 자리", HORIZONTAL_ALIGNMENT_CENTER, 88, 12, Color(1, 0.94, 0.78, 0.7))
-	if yard.car_hp < 60.0:                      # no gauge: a beaten car smokes
-		for k in 5:
-			var u := fmod(yard.hour * 9.0 + k * 0.2, 1.0)
-			draw_circle(Vector2(900 + sin(u * 6.0 + k) * 5.0, 176 - u * 56.0), 4.0 + u * 8.0, Color(0.5, 0.5, 0.5, 0.35 * (1.0 - u)))
 	for a in yard.people:
 		if a.hp < a.max_hp and not a.down:
 			_bar(a.position + Vector2(0, -92 - a.lift), 30.0, a.hp / a.max_hp, Color(0.45, 0.68, 0.36))
@@ -47,15 +43,6 @@ func _draw() -> void:
 		var u := float(b["t"])
 		var at: Vector2 = (b["from"] as Vector2).lerp(b["to"], u) - Vector2(0, sin(u * PI) * 60.0)
 		draw_rect(Rect2(at.round() - Vector2(3, 3), Vector2(6, 6)), Color(1.0, 0.7, 0.25))
-	for f in yard.fires:
-		var at: Vector2 = f["at"]
-		var fade := minf(1.0, float(f["left"]))
-		for k in 16:
-			var x := (k - 7.5) * 7.2
-			var h := (10.0 + 12.0 * absf(sin(yard.hour * 700.0 + k * 1.9))) * fade * (1.2 - absf(x) / 75.0)
-			var y := at.y + sin(k * 2.4) * 14.0
-			draw_rect(Rect2(roundf(at.x + x), roundf(y - h), 6, roundf(h)), Color(0.95, 0.45, 0.13, 0.9))
-			draw_rect(Rect2(roundf(at.x + x) + 1, roundf(y - h * 0.55), 4, roundf(h * 0.55)), Color(1.0, 0.82, 0.35, 0.95))
 	var font := ThemeDB.fallback_font
 	for b in yard.bubbles:
 		var size := 17 if b["loud"] else 14

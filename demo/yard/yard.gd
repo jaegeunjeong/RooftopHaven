@@ -5,7 +5,9 @@ extends Node2D
 ## Map 960x700 seen through 960x540 (28px top bar, 48px bottom bar): one map, scroll freely.
 ## `-- --bot=idle|guards|fence|ground|traps|smart --seed=N` plays by itself and prints the result.
 
-const ART := "res://demo/yard/art/"
+const ART := "res://art/yard/"
+const PEOPLE := "res://art/characters/"
+const LEVELS: Array[String] = ["old", "wood", "plate", "wire"]
 const HERO := "res://art/characters/hero/hero_"
 const HOUR := 20.0                       # real seconds per game hour
 const START := 13.0
@@ -68,6 +70,8 @@ class Slot extends RefCounted:
 	var sprite: Sprite2D
 	var shake := 0.0
 	var hit_at := -100.0
+	var fall_t := 99.0                       # seconds since it came down, for the collapse
+	var fell := ""
 	var trap := ""
 	var trap_left := 0
 	var trap_art: Sprite2D
@@ -77,12 +81,12 @@ class Slot extends RefCounted:
 	func max_hp() -> float:
 		return MAX_HP[level] if level >= 0 else 1.0
 
-	## 0 sound, 1 battered, 2 about to go, 3 broken: told by looks, sway, falling bits and shouts.
+	## 0 sound, 1 battered, 2 torn open, 3 about to go, 4 broken: told by looks, sway and shouts.
 	func stage() -> int:
 		if level < 0:
-			return 3
+			return 4
 		var k := hp / max_hp()
-		return 0 if k > 0.7 else (1 if k > 0.35 else 2)
+		return 0 if k > 0.78 else (1 if k > 0.52 else (2 if k > 0.26 else 3))
 
 	func rect() -> Rect2:
 		return Rect2(index * 120.0 + 2, 540, 116, 62)
@@ -92,9 +96,7 @@ class Slot extends RefCounted:
 
 	func art() -> String:
 		var base := "gate_" if index == 3 else "fence_"
-		if level < 0:
-			return base + "broken"
-		return "%s%d_%d" % [base, level, stage()]
+		return base + "broken" if level < 0 else "%s%s_%d" % [base, LEVELS[level], stage() + 1]
 
 	func work_at() -> Vector2:
 		return Vector2(index * 120.0 + 34, 576)
@@ -129,7 +131,7 @@ var _wave := 0
 var _sides: Array[float] = []          # where each wave gathers, x on the road
 var _warned := -1
 var _floor := Node2D.new()
-var _cans_art: Sprite2D
+var _cans_art: Node2D
 var _crew_row: VBoxContainer
 var _throw_button: Button
 var _picked := {}
@@ -144,6 +146,8 @@ var _zoom := 1.0
 var _dragging := false
 var _tint := CanvasModulate.new()
 var _lamps: Array[PointLight2D] = []
+var _smoke: AnimatedSprite2D
+var _flames: Array[AnimatedSprite2D] = []
 var _tower_art: Array[Sprite2D] = []
 var _rails: Array[Sprite2D] = []
 var _ui := CanvasLayer.new()
@@ -176,11 +180,12 @@ func _ready() -> void:
 	GameState.set_process(false)
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	var map := Sprite2D.new()
-	map.texture = load(ART + "map.png")
+	map.texture = load(ART + "map/yard_base.png")
 	map.centered = false
 	add_child(map)
 	add_child(_tint)
 	add_child(_floor)
+	_furnish()
 	_sort.y_sort_enabled = true
 	add_child(_sort)
 	for k in WAVES.size():
@@ -196,35 +201,38 @@ func _ready() -> void:
 		_dress(s)
 	for i in TOWERS.size():
 		var t := Sprite2D.new()
-		t.texture = load(ART + "tower_site.png")
+		t.texture = load(ART + "defense/tower_building.png")
 		t.centered = false
-		t.offset = Vector2(-44, -116)
+		t.offset = Vector2(-48, -136)
 		t.position = TOWERS[i] - Vector2(0, 2)
 		t.modulate.a = 0.0
 		_sort.add_child(t)
 		_tower_art.append(t)
 		var r := Sprite2D.new()
-		r.texture = load(ART + "tower_rail.png")
+		r.texture = load(ART + "defense/tower_front.png")
 		r.centered = false
-		r.offset = Vector2(-44, -118)
+		r.offset = Vector2(-48, -138)
 		r.position = TOWERS[i] + Vector2(0, 2)
 		r.visible = false
 		_sort.add_child(r)
 		_rails.append(r)
-	_cans_art = Sprite2D.new()
-	_cans_art.texture = load(ART + "cans.png")
-	_cans_art.centered = false
+	_cans_art = Node2D.new()
 	_cans_art.position = Vector2(0, 599)
-	_cans_art.offset = Vector2(0, -44)
 	_cans_art.visible = false
+	for k in 8:
+		var c := Sprite2D.new()
+		c.texture = load(ART + "defense/cans.png")
+		c.centered = false
+		c.position = Vector2(k * 120.0, -62)
+		_cans_art.add_child(c)
 	_sort.add_child(_cans_art)
 	hero = _person("hero", "기술자", HERO, Vector2(200, 230))
-	_person("seoyeon", "서연", ART + "seoyeon_", Vector2(310, 430)).arm("bat")
-	_person("harin", "하린", ART + "harin_", Vector2(390, 446)).arm("pipe")
-	_person("minjun", "민준", ART + "minjun_", Vector2(470, 432)).arm("hatchet")
-	for l: Array in [[Vector2(366, 536), 1.0, 170.0], [Vector2(474, 536), 1.0, 170.0], [Vector2(62, 536), 0.8, 130.0],
-			[Vector2(690, 536), 0.8, 130.0], [Vector2(890, 536), 0.8, 130.0], [Vector2(225, 105), 0.9, 150.0],
-			[Vector2(458, 168), 0.9, 170.0], [Vector2(838, 150), 0.6, 130.0]]:
+	_person("seoyeon", "서연", PEOPLE + "seoyeon/", Vector2(310, 430)).arm("bat")
+	_person("harin", "하린", PEOPLE + "harin/", Vector2(390, 446)).arm("pipe")
+	_person("minjun", "민준", PEOPLE + "minjun/", Vector2(470, 432)).arm("hatchet")
+	for l: Array in [[Vector2(360, 520), 1.0, 175.0], [Vector2(480, 520), 1.0, 175.0], [Vector2(240, 520), 0.7, 130.0], [Vector2(600, 520), 0.7, 130.0],
+			[Vector2(720, 520), 0.7, 130.0], [Vector2(8, 520), 0.8, 150.0], [Vector2(120, 540), 0.4, 110.0], [Vector2(840, 520), 0.7, 130.0], [Vector2(952, 520), 0.8, 150.0],
+			[Vector2(225, 105), 0.9, 150.0], [Vector2(458, 158), 0.9, 180.0], [Vector2(838, 150), 0.6, 130.0]]:
 		_lamp(l[0], l[1], l[2])
 	add_child(_cam)
 	_cam.position = Vector2(480, 0)
@@ -254,6 +262,89 @@ func _person(who: String, title: String, base: String, at: Vector2) -> YardActor
 	return a
 
 
+## The fixed things: each stands on its own floor line so people pass in front or behind.
+func _furnish() -> void:
+	for f: Array in [["facility/shelf_1", 14, 185], ["bench", 94, 183], ["facility/bench2", 251, 185], ["facility/stove", 410, 185],
+			["facility/clinic", 505, 185], ["facility/bed_1", 16, 330], ["facility/bed_2", 134, 330], ["facility/bed_3", 441, 330],
+			["facility/bed_4", 559, 330], ["facility/rain", 6, 478], ["facility/garden_sprout_2", 80, 454],
+			["facility/garden_potato_1", 80, 524], ["car/car_0", 730, 272]]:
+		var s := Sprite2D.new()
+		s.texture = load("res://art/facilities/workbench/workbench.png" if f[0] == "bench" else ART + f[0] + ".png")
+		s.centered = false
+		var tall := s.texture.get_height()
+		var foot := tall - 8 if f[0] == "car/car_0" else tall - 4
+		s.offset = Vector2(0, -foot)
+		s.position = Vector2(f[1], f[2])
+		_sort.add_child(s)
+	for g: Array in [["facility/stove_fire", 410, 185 - 204], ["bench", 94, 183 - 108]]:
+		var s := Sprite2D.new()
+		s.texture = load("res://art/facilities/workbench/workbench_emissive.png" if g[0] == "bench" else ART + g[0] + ".png")
+		s.centered = false
+		s.position = Vector2(g[1], g[2])
+		s.material = _unlit()
+		s.z_index = 1
+		add_child(s)
+	_smoke = AnimatedSprite2D.new()                # a beaten car smokes: there is no gauge
+	_smoke.sprite_frames = _reel("fx/smoke_car", 8, 8.0, true)
+	_smoke.position = Vector2(914, 150)
+	_smoke.z_index = 1
+	_smoke.visible = false
+	_smoke.play("default")
+	add_child(_smoke)
+	for x: int in [0, 240, 360, 480, 600, 720, 840, 960]:
+		var post := Sprite2D.new()
+		post.texture = load(ART + "defense/torch.png")
+		post.position = Vector2(clampi(x, 8, 952), 599)
+		post.offset = Vector2(0, -58)
+		_sort.add_child(post)
+		_flame(Vector2(post.position.x, 539))
+
+
+func _unlit() -> CanvasItemMaterial:
+	var m := CanvasItemMaterial.new()
+	m.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
+	return m
+
+
+func _flame(at: Vector2) -> void:
+	var s := AnimatedSprite2D.new()
+	s.sprite_frames = _reel("defense/torch_fire", 4, 9.0, true)
+	s.position = at
+	s.material = _unlit()
+	s.z_index = 1
+	s.play("default")
+	s.frame = _rng.randi() % 4
+	_flames.append(s)
+	add_child(s)
+
+
+func _reel(file: String, n: int, fps: float, loop: bool) -> SpriteFrames:
+	var out := SpriteFrames.new()
+	out.set_animation_speed("default", fps)
+	out.set_animation_loop("default", loop)
+	var tex: Texture2D = load(ART + file + ".png")
+	var w := tex.get_width() / float(n)
+	for k in n:
+		var a := AtlasTexture.new()
+		a.atlas = tex
+		a.region = Rect2(k * w, 0, w, tex.get_height())
+		out.add_frame("default", a)
+	return out
+
+
+## A short effect that plays once and goes.
+func _pop(file: String, n: int, fps: float, at: Vector2, lit: bool = true) -> void:
+	var s := AnimatedSprite2D.new()
+	s.sprite_frames = _reel("fx/" + file, n, fps, false)
+	s.position = at.round()
+	s.z_index = 2
+	if not lit:
+		s.material = _unlit()
+	s.play("default")
+	s.animation_finished.connect(s.queue_free)
+	add_child(s)
+
+
 func _lamp(at: Vector2, energy: float, radius: float) -> PointLight2D:
 	var g := Gradient.new()
 	g.offsets = PackedFloat32Array([0.0, 0.3, 0.65, 1.0])
@@ -269,7 +360,7 @@ func _lamp(at: Vector2, energy: float, radius: float) -> PointLight2D:
 	p.texture = tex
 	p.position = at
 	p.texture_scale = radius * 2.0 / 128.0
-	p.color = Color(1.0, 0.72, 0.42)
+	p.color = Color(1.0, 0.78, 0.52)
 	p.set_meta("energy", energy)
 	add_child(p)
 	_lamps.append(p)
@@ -280,8 +371,9 @@ func _dress(s: Slot) -> void:
 	var name := s.art()
 	if s.sprite.get_meta("art", "") != name:
 		s.sprite.set_meta("art", name)
-		s.sprite.texture = load(ART + name + ".png")
-	s.sprite.offset = Vector2(0, -58)
+		s.sprite.region_enabled = false
+		s.sprite.texture = load(ART + "fence/" + name + ".png")
+	s.sprite.offset = Vector2(0, -88)
 	s.sprite.position = Vector2(s.index * 120.0, 598)
 
 
@@ -292,20 +384,20 @@ func _dress_trap(s: Slot) -> void:
 		s.trap_art = null
 	if s.trap != "":
 		s.trap_art = Sprite2D.new()
-		s.trap_art.texture = load(ART + s.trap + ".png")
+		s.trap_art.texture = load(ART + "defense/%s_%d.png" % [s.trap, 1 if s.trap_left * 2 > int(TRAPS[s.trap]["uses"]) else 2])
 		s.trap_art.centered = false
-		s.trap_art.position = Vector2(s.index * 120.0, 625)
+		s.trap_art.position = Vector2(s.index * 120.0, 626)
 		if s.trap == "nails":
 			_floor.add_child(s.trap_art)
 		else:
-			s.trap_art.offset = Vector2(0, -34)
+			s.trap_art.offset = Vector2(0, -44)
 			_sort.add_child(s.trap_art)
 	if s.lure_art:
 		s.lure_art.queue_free()
 		s.lure_art = null
 	if s.lure:
 		s.lure_art = Sprite2D.new()
-		s.lure_art.texture = load(ART + "lure.png")
+		s.lure_art.texture = load(ART + "defense/lure.png")
 		s.lure_art.position = Vector2(s.index * 120.0 + 60, 599)
 		s.lure_art.offset = Vector2(0, -34)
 		_sort.add_child(s.lure_art)
@@ -486,7 +578,7 @@ func _work(delta: float) -> void:
 				_dress(slots[i])
 		"tower":
 			towers[i] = true
-			_tower_art[i].texture = load(ART + "tower.png")
+			_tower_art[i].texture = load(ART + "defense/tower_back.png")
 			_rails[i].visible = true
 			_say("망루가 섰습니다. 누르면 사람을 올릴 수 있습니다.")
 		"trap":
@@ -667,8 +759,8 @@ func _shoot(a: YardActor, reach: float) -> void:
 	if bolt:
 		stock["bolts"] = int(stock["bolts"]) - 1
 	a.cool = 1.5
-	a.lunge = 4.0
 	a.face = "right" if best.position.x > a.position.x + 60 else ("left" if best.position.x < a.position.x - 60 else "front")
+	a.play("shoot_front" if bolt else "throw_front", 0.7)
 	shots.append({"at": a.position + Vector2(0, -a.lift - 46), "to": best.position + Vector2(0, -46), "foe": best, "stone": not bolt,
 			"dmg": float(WEAPONS["crossbow"]["dmg"]) if bolt else 8.0})
 
@@ -680,11 +772,12 @@ func _strike(a: YardActor) -> void:
 	for e in foes:
 		if absf(e.position.x - a.position.x) < reach and absf(e.position.y - a.position.y) < reach:
 			a.cool = 1.0 if bow else float(w["cool"])
-			a.lunge = 7.0
 			if absf(e.position.x - a.position.x) > absf(e.position.y - a.position.y) * 1.4:
 				a.face = "right" if e.position.x > a.position.x else "left"
 			else:
 				a.face = "front" if e.position.y > a.position.y else "back"
+			var side := a.face == "right" or a.face == "left"
+			a.play("swing_right" if side else ("thrust_front" if a.weapon == "spear" else "swing_front"), 0.55)
 			_hurt_foe(e, 8.0 if bow else float(w["dmg"]))
 			return
 
@@ -710,7 +803,7 @@ func _throw(at: Vector2) -> void:
 			near = a.position.distance_to(at)
 			by = a
 	stock["fire"] = int(stock["fire"]) - 1
-	by.lunge = 7.0
+	by.play("throw_front", 0.6)
 	throws.append({"from": by.position + Vector2(0, -60 - by.lift), "to": at, "t": 0.0})
 
 
@@ -724,6 +817,7 @@ func _burn(delta: float) -> void:
 			glow.energy = 1.2
 			fires.append({"at": b["to"], "left": 6.0, "glow": glow})
 			_burst(b["to"], Color(1.0, 0.6, 0.2), 18)
+			_burning(fires[-1])
 	for f in fires.duplicate():
 		f["left"] = float(f["left"]) - delta
 		var at: Vector2 = f["at"]
@@ -736,7 +830,19 @@ func _burn(delta: float) -> void:
 				_hurt_slot(s, 4.0 * delta)
 		if float(f["left"]) <= 0.0:
 			(f["glow"] as Node).queue_free()
+			(f["art"] as Node).queue_free()
 			fires.erase(f)
+
+
+func _burning(f: Dictionary) -> void:
+	var s := AnimatedSprite2D.new()
+	s.sprite_frames = _reel("fx/fire_ground", 8, 12.0, true)
+	s.offset = Vector2(0, -26)
+	s.position = (f["at"] as Vector2) + Vector2(0, 8)
+	s.material = _unlit()
+	s.play("default")
+	_sort.add_child(s)
+	f["art"] = s
 
 
 func _hurt_slot(s: Slot, dmg: float) -> void:
@@ -748,23 +854,26 @@ func _hurt_slot(s: Slot, dmg: float) -> void:
 		s.lure = false
 		_dress_trap(s)
 		_say(s.title() + "이(가) 뚫렸다!", 5.0)
+		s.fall_t = 0.0
+		s.fell = s.sprite.get_meta("art", "").rstrip("01234") + "fall"
+		_pop("dust_fall", 8, 11.0, Vector2(s.index * 120.0 + 60, 584))
 	_dress(s)
 	var now := s.stage()
 	if now > was:
 		var c := s.rect().get_center()
-		_burst(c, Color(0.72, 0.56, 0.36), [0, 12, 22, 44][now])
-		_burst(c + Vector2(0, 20), Color(0.60, 0.55, 0.46), [0, 6, 14, 30][now])
-		_quake = maxf(_quake, [0.0, 1.0, 2.5, 6.0][now])
-		_shout(s, ["", "금이 갔어!", "%s 못 버텨!" % s.title(), "뚫렸다!"][now], ["", "쩍", "우지끈", "와르르"][now])
+		_burst(c, Color(0.72, 0.56, 0.36), [0, 10, 16, 22, 44][now])
+		_burst(c + Vector2(0, 20), Color(0.60, 0.55, 0.46), [0, 5, 9, 14, 30][now])
+		_quake = maxf(_quake, [0.0, 0.5, 1.2, 2.5, 6.0][now])
+		_shout(s, ["", "금이 갔어!", "구멍이 났어!", "%s 못 버텨!" % s.title(), "뚫렸다!"][now], ["", "쩍", "우지끈", "삐거덕", "와르르"][now])
 
 
 ## The nearest guard calls it out; with nobody there, only the noise of it.
 func _shout(s: Slot, words: String, noise: String) -> void:
 	for a in people:
 		if a.guard and not a.down and absf(a.position.x - (s.index * 120.0 + 60.0)) < 110.0:
-			bubbles.append({"at": a.position + Vector2(0, -98 - a.lift), "text": words, "left": 2.2, "loud": s.stage() >= 2})
+			bubbles.append({"at": a.position + Vector2(0, -98 - a.lift), "text": words, "left": 2.2, "loud": s.stage() >= 3})
 			return
-	bubbles.append({"at": Vector2(s.index * 120.0 + 60, 530), "text": noise, "left": 1.8, "loud": s.stage() >= 2})
+	bubbles.append({"at": Vector2(s.index * 120.0 + 60, 530), "text": noise, "left": 1.8, "loud": s.stage() >= 3})
 
 
 ## A piece about to go keeps swaying and shedding bits, hit or not.
@@ -772,14 +881,22 @@ func _creak(s: Slot, delta: float) -> void:
 	var base := Vector2(s.index * 120.0, 598)
 	var push := Vector2(sin(hour * 900.0) * 2.0 * s.shake, 0)
 	s.sprite.skew = 0.0
-	if s.stage() == 2:
+	if s.stage() == 3:
 		var sway := sin(hour * 90.0 + s.index) * 0.5 + sin(hour * 230.0) * 0.2
-		s.sprite.skew = 0.05 + sway * 0.035 + s.shake * 0.05
+		s.sprite.skew = sway * 0.05 + s.shake * 0.05
 		push += Vector2(0, 1)
 		if randf() < delta * 2.5:
 			chips.append({"at": Vector2(s.index * 120.0 + randf_range(10, 110), 556), "v": Vector2(randf_range(-12, 12), 0),
 					"col": Color(0.66, 0.52, 0.36), "life": 0.55})
 	s.sprite.position = (base + push).round()
+	if s.fall_t < 0.6:                            # it comes down over half a second
+		s.fall_t += delta
+		s.sprite.region_enabled = true
+		s.sprite.texture = load(ART + "fence/" + s.fell + ".png")
+		s.sprite.region_rect = Rect2(mini(5, int(s.fall_t * 10.0)) * 120, 0, 120, 96)
+		if s.fall_t >= 0.6:
+			s.sprite.set_meta("art", "")
+			_dress(s)
 
 
 func _hurt_foe(e: YardActor, dmg: float, quiet: bool = false) -> void:
@@ -791,13 +908,26 @@ func _hurt_foe(e: YardActor, dmg: float, quiet: bool = false) -> void:
 	if e.hp <= 0.0:
 		kills += 1
 		foes.erase(e)
-		e.queue_free()
+		_drop(e)
+
+
+## The fallen play their fall, lie a while, and are gone.
+func _drop(e: YardActor) -> void:
+	e.path.clear()
+	e.play("fall", 0.7)
+	e.freeze_last = true
+	var tw := create_tween()
+	tw.tween_interval(5.0)
+	tw.tween_property(e, "modulate:a", 0.0, 1.0)
+	tw.tween_callback(e.queue_free)
 
 
 func _hurt_person(a: YardActor, dmg: float) -> void:
 	if a.down:
 		return
 	a.hp -= dmg
+	if a.cool < 0.4:
+		a.play("hurt_front", 0.3)
 	_burst(a.position + Vector2(0, -44 - a.lift), Color(0.62, 0.2, 0.16), 3)
 	if a.hp <= 0.0:
 		_leave_post(a)
@@ -831,7 +961,7 @@ func _side_name(w: int) -> String:
 
 func _foe(at: Vector2) -> void:
 	var e := YardActor.new()
-	e.setup("infected", ART + "infected_", at)
+	e.setup("infected", PEOPLE + "infected/infected_%s_" % ["a", "b"][_rng.randi() % 2], at)
 	e.hp = 32.0
 	e.max_hp = 32.0
 	e.speed = _rng.randf_range(24.0, 34.0)
@@ -872,10 +1002,11 @@ func _foe_turn(e: YardActor, _delta: float) -> void:
 			if e.cool > 0.0:
 				return
 			e.cool = 1.1
-			e.lunge = 6.0
+			e.play("pound_back" if _rng.randf() < 0.6 else "pull_back", 0.8)
 			s.shake = 1.0
 			s.hit_at = hour
-			_burst(e.position + Vector2(0, -56), Color(0.72, 0.56, 0.36), 3)
+			_burst(e.position + Vector2(0, -56), Color(0.72, 0.56, 0.36), 2)
+			_pop("hit_metal" if s.level >= 2 else "hit_wood", 5, 14.0, Vector2(e.position.x + _rng.randf_range(-14, 14), 566), s.level < 2)
 			for a in people:
 				if a.guard and a.at_slot == s.index and not a.moving() and a.lift < 20.0:
 					if _rng.randf() < (0.15 if a.weapon == "spear" or a.weapon == "crossbow" else 0.40):
@@ -910,7 +1041,7 @@ func _foe_turn(e: YardActor, _delta: float) -> void:
 	if e.cool > 0.0:
 		return
 	e.cool = 1.1
-	e.lunge = 6.0
+	e.play("attack_right" if prey else "pound_back", 0.7)
 	if prey:
 		e.face = "right" if prey.position.x > e.position.x else "left"
 		_hurt_person(prey, 5.0)
@@ -945,6 +1076,7 @@ func _process(delta: float) -> void:
 		b["at"] = (b["at"] as Vector2) - Vector2(0, delta * 6.0)
 		if float(b["left"]) <= 0.0:
 			bubbles.erase(b)
+	_smoke.visible = car_hp < 60.0
 	_light()
 	_refresh_ui(delta)
 
@@ -992,7 +1124,9 @@ func _light() -> void:
 	_tint.color = DAY.lerp(EVENING, minf(1.0, k * 2.0)) if k < 0.5 else EVENING.lerp(NIGHT, k * 2.0 - 1.0)
 	for i in _lamps.size():
 		var wob := 1.0 + 0.07 * sin(hour * 260.0 + i * 2.0) + 0.05 * sin(hour * 610.0 + i)
-		_lamps[i].energy = float(_lamps[i].get_meta("energy")) * k * wob
+		_lamps[i].energy = float(_lamps[i].get_meta("energy")) * 0.72 * k * wob
+	for fl in _flames:
+		fl.visible = k > 0.25
 
 
 func _check_end() -> void:
@@ -1196,15 +1330,15 @@ func _build_ui() -> void:
 	bar.size = Vector2(960, BOTTOM)
 	_ui.add_child(bar)
 	_stock_row = HBoxContainer.new()
-	_stock_row.position = Vector2(10, 540 - BOTTOM + 7)
+	_stock_row.position = Vector2(8, 540 - BOTTOM + 8)
 	_stock_row.add_theme_constant_override("separation", 9)
 	_ui.add_child(_stock_row)
 	for k: String in NAMES:
 		var box := HBoxContainer.new()
-		box.add_theme_constant_override("separation", 5)
-		var ic := ColorRect.new()
-		ic.custom_minimum_size = Vector2(18, 22)
-		ic.color = {"wood": Color(0.55, 0.39, 0.25), "scrap": Color(0.49, 0.49, 0.51), "cloth": Color(0.68, 0.64, 0.56), "rope": Color(0.74, 0.62, 0.43), "fuel": Color(0.66, 0.25, 0.18), "parts": Color(0.45, 0.55, 0.60), "fire": Color(0.90, 0.50, 0.20), "bolts": Color(0.80, 0.76, 0.62)}[k]
+		box.add_theme_constant_override("separation", 2)
+		var ic := TextureRect.new()
+		ic.texture = load("res://art/items/%s.png" % ("firebomb" if k == "fire" else k))
+		ic.stretch_mode = TextureRect.STRETCH_KEEP
 		ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		box.add_child(ic)
 		var l := _label("", 12)
@@ -1213,8 +1347,10 @@ func _build_ui() -> void:
 		box.add_child(l)
 		_stock_row.add_child(box)
 	_queue = _label("", 12, Color(0.86, 0.80, 0.66))
-	_queue.position = Vector2(462, 540 - BOTTOM + 5)
+	_queue.position = Vector2(8, TOP + 86)
 	_queue.size = Vector2(230, 40)
+	_queue.add_theme_constant_override("outline_size", 4)
+	_queue.add_theme_color_override("font_outline_color", Color(0.05, 0.05, 0.05))
 	_ui.add_child(_queue)
 	var drop := _button("일 비우기", _drop_tasks, 13)
 	drop.position = Vector2(818, 540 - BOTTOM + 10)
@@ -1301,7 +1437,7 @@ func _refresh_alert() -> void:
 		if hour - s.hit_at < 0.08:
 			var at := s.rect().get_center().y
 			if at > low or at < top:
-				text = s.title() + (" 무너지기 직전!" if s.stage() == 2 else " 공격받는 중")
+				text = s.title() + (" 무너지기 직전!" if s.stage() == 3 else " 공격받는 중")
 				y = at
 	for e in foes:
 		if e.goal < 0 and (e.position.y < top or e.position.y - 60.0 > low):
