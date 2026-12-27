@@ -16,11 +16,16 @@ var hammer := ""             # "", "back" or "right" while working
 var lift := 0.0              # how high above the ground (on a tower)
 var down := false
 var cool := 0.0
-var post := -1               # crew: slot guarded, or 100 + tower index
+var guard := false           # crew: only people on guard fight
+var weapon := ""
+var post := -1               # crew: the piece they were given, or 100 + tower index
+var at_slot := -1            # crew: the piece they are covering right now
+var nailed := false          # infected: already stepped on the nails
 var goal := -1               # infected: the slot it goes for
 var lunge := 0.0
 var _sheets: Dictionary = {}
 var _sprite := Sprite2D.new()
+var _held: Sprite2D
 var _anim := randf() * 2.0
 var _dir := Vector2.DOWN
 
@@ -37,6 +42,16 @@ func setup(p_who: String, base: String, at: Vector2) -> void:
 	_sprite.region_enabled = true
 	add_child(_sprite)
 	_show()
+
+
+func arm(p_weapon: String) -> YardActor:
+	weapon = p_weapon
+	if _held == null:
+		_held = Sprite2D.new()
+		_held.offset = Vector2(0, -12)
+		add_child(_held)
+	_held.texture = load("res://demo/yard/art/weapon_%s.png" % weapon)
+	return self
 
 
 func moving() -> bool:
@@ -91,6 +106,17 @@ func _show() -> void:
 	_sprite.position = Vector2(0, -lift) + push
 	_sprite.rotation = -PI / 2.0 if down else 0.0
 	_sprite.modulate = Color(0.75, 0.6, 0.6) if down else Color.WHITE
+	if _held:
+		_held.visible = guard and not down
+		var side := -1.0 if face == "left" or (moving() and _dir.x < -0.5) else 1.0
+		var swing := lunge / 7.0
+		var hand := Vector2(-17, -33) if face == "front" and not moving() else Vector2(12 * side, -34)
+		var lean := -0.25 if face == "front" and not moving() else 0.35 * side
+		var hit := lean + swing * (-2.4 if face == "front" and not moving() else 1.5 * side)
+		if weapon == "spear" or weapon == "crossbow":      # these point instead of swinging
+			hit = lerpf(lean, PI if face == "front" else PI / 2.0 * side, minf(1.0, swing * 1.6))
+		_held.position = hand + Vector2(0, -lift) + push
+		_held.rotation = hit
 
 
 func _draw() -> void:

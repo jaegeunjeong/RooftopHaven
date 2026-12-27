@@ -77,9 +77,10 @@ def world():
         for i in range(5):
             for j in range(2): d.ellipse([x+12+i*20,y+7+j*12,x+22+i*20,y+15+j*12],fill=(96,132,72))
     barrel(18,440);bed(88,400);bed(88,470)
-    # a low wall between the car lot and the alley
-    r(868,284,92,12,(120,112,100),OL);r(868,296,92,16,(96,90,82),OL)
-    r(908,312,52,FB-312,(84,80,72));spk(908,312,52,FB-312,[(74,70,64),(96,90,80)],300)
+    # sheet-iron walls close the yard on both sides: the only way in is the front
+    for (x,y0) in ((0,376),(944,60)):
+        r(x,y0,16,FB-y0,(92,92,94),OL)
+        for y in range(y0+4,FB-6,12): r(x+2,y,12,3,(112,112,114));spk(x+2,y+3,12,8,[(130,84,58),(80,80,84)],8)
     im.convert('RGB').save(OUT+'map.png')
 
 
@@ -99,35 +100,64 @@ def rust(d,g,x,y,w,h):
         a,b=x+g.randrange(2,w-3),y+g.randrange(2,h-3);d.rectangle([a,b,a+1,b+1],fill=g.choice([(130,84,58),(86,86,90),(150,98,64)]))
     for q in ((x+3,y+3),(x+w-5,y+3),(x+3,y+h-5),(x+w-5,y+h-5)): d.rectangle([*q,q[0]+1,q[1]+1],fill=(170,170,168))
 WOODS=[(118,90,62),(100,76,54),(112,84,58)]
-def fence(lv):   # 120x64, floor line at y=58
+# Stages: broken (a gap), 0 old fence (it already holds a little), 1 boards, 2 plates, 3 wire.
+# Each has three looks (0 sound, 1 battered, 2 about to go): there is no health bar to read.
+def damage(im,d,g,dmg,x0,x1,y0,y1):
+    px=im.load()
+    def bite(x,y,w,h):
+        for a in range(x,x+w):
+            for b in range(y+int(2*abs(((a-x)%6)-3)/3),y+h):
+                if 0<=a<im.width and 0<=b<im.height: px[a,b]=(0,0,0,0)
+    for k in range(3 if dmg==1 else 7):
+        x,y=g.randrange(x0,x1-10),g.randrange(y0,y1-8)
+        for q in range(g.randrange(8,18)):
+            if 0<=x+q<im.width and 0<=y+q//3<im.height and px[x+q,y+q//3][3]: px[x+q,y+q//3]=(34,28,26,255)
+    if dmg==1: bite(g.randrange(x0+10,x1-40),y0,16,13)
+    if dmg==2: bite(x0+18,y0,34,16);bite(x1-44,y0+14,26,18);bite(x0+44,y1-14,20,12)
+def fence(lv,dmg):   # 120x64, floor line at y=58
     def f(im,d,g):
-        for q in (6,56,104): box(d,q,12 if lv else 30,8,46 if lv else 28,(80,60,44))
-        if lv==0:
-            board(d,g,14,38,56,9,WOODS[1]);board(d,g,74,49,34,8,WOODS[2]);return
-        for k in range(3): board(d,g,2+g.randrange(0,4),15+k*15,113,13,WOODS[k])
+        if lv<0:
+            for q in (6,56,104): box(d,q,40,8,18,(80,60,44))
+            board(d,g,14,48,56,9,WOODS[1]);board(d,g,70,51,38,7,WOODS[2]);return
+        for q in (6,56,104): box(d,q,12,8,46,(80,60,44))
+        if lv==0:   # grey, uneven, with gaps
+            for k,(x,w) in enumerate([(3,104),(8,110),(2,98)]): board(d,g,x,17+k*14,w,8,[(98,90,78),(86,78,68),(94,84,72)][k])
+        else:
+            for k in range(3): board(d,g,2+g.randrange(0,4),15+k*15,113,13,WOODS[k])
         if lv>=2: rust(d,g,16,16,42,40);rust(d,g,70,20,34,36)
+        if dmg: damage(im,d,g,dmg,4,116,14,58)
         if lv>=3:
-            for q in range(2,118,7): d.arc([q,0,q+10,12],0,360,fill=(176,170,162));d.line([q+4,2,q+7,9],fill=(120,116,110))
+            for q in range(2,118,7):
+                if dmg==2 and 30<q<70: continue
+                d.arc([q,0,q+10,12],0,360,fill=(176,170,162));d.line([q+4,2,q+7,9],fill=(120,116,110))
     return f
-def gate(lv):
+def gate(lv,dmg):
     def f(im,d,g):
         for q in (0,108): box(d,q,0,12,60,(74,74,78));d.line([q+1,1,q+1,58],fill=(110,110,114))
-        if lv==0: board(d,g,14,48,60,9,WOODS[1]);return
-        for k in range(3): board(d,g,13,8+k*17,94,15,WOODS[k])
-        d.line([16,54,102,10],fill=(80,60,44),width=6)
+        if lv<0: board(d,g,14,48,60,9,WOODS[1]);board(d,g,50,42,46,8,WOODS[2]);return
+        if lv==0:
+            for k in range(4): board(d,g,13,8+k*13,94-(k%2)*8,8,[(98,90,78),(86,78,68)][k%2])
+            d.line([16,54,102,10],fill=(72,60,48),width=4)
+        else:
+            for k in range(3): board(d,g,13,8+k*17,94,15,WOODS[k])
+            d.line([16,54,102,10],fill=(80,60,44),width=6)
         if lv>=2: rust(d,g,20,12,36,40);rust(d,g,64,12,36,40)
         if lv>=3: box(d,12,24,96,8,(84,84,90));box(d,12,40,96,8,(84,84,90))
+        if dmg: damage(im,d,g,dmg,13,107,8,58)
     return f
-def alley(lv):   # 48x150: a pile seen from the side, floor line at the bottom
-    def f(im,d,g):
-        if lv==0: board(d,g,6,120,34,10,WOODS[1]);board(d,g,10,60,28,9,WOODS[2]);return
-        for k in range(3):
-            box(d,2,8+k*46,42,42,WOODS[k]);box(d,2,34+k*46,42,18,tuple(v-22 for v in WOODS[k]));d.line([4,20+k*46,42,20+k*46],fill=(80,60,44))
-        if lv>=2:
-            for k in range(3): rust(d,g,30,14+k*46,14,38)
-        if lv>=3:
-            for q in range(4,146,8): d.arc([36,q,47,q+10],0,360,fill=(176,170,162))
-    return f
+def nails(im,d,g):   # 120x40, lies on the road before the fence
+    for (x,y) in ((6,8),(62,14),(20,24)):
+        board(d,g,x,y,52,9,WOODS[1])
+        for q in range(x+4,x+50,6): d.line([q,y+1,q,y-4],fill=(190,190,192))
+def spikes(im,d,g):
+    for k in range(8):
+        x=4+k*14;d.polygon([(x,34),(x+7,34),(x+12,8),(x+9,7)],fill=WOODS[k%3],outline=OL);d.line([x+10,8,x+8,16],fill=(200,186,150))
+    board(d,g,2,28,114,7,(84,62,46))
+def lure(im,d,g):   # 28x34, a radio hung on the fence
+    box(d,3,12,22,16,(70,76,82));d.ellipse([6,15,15,24],fill=(36,38,40));d.rectangle([18,15,22,17],fill=(230,150,60));d.line([20,12,25,1],fill=(160,160,162))
+def cans(im,d,g):   # 960x16, a string of cans across the front
+    d.line([0,3,959,3],fill=(120,112,96))
+    for x in range(10,950,38): box(d,x,4,7,9,g.choice([(150,150,144),(150,80,60),(110,120,130)]))
 def tower(done):   # 88x120, floor line y=116, platform top y=42
     def f(im,d,g):
         for q in (6,74): box(d,q,40 if done else 76,8,77 if done else 41,(84,62,46))
@@ -139,7 +169,20 @@ def tower(done):   # 88x120, floor line y=116, platform top y=42
     return f
 def tower_rail(im,d,g):   # drawn over whoever stands on it
     board(d,g,0,20,88,10,WOODS[0]);board(d,g,0,32,88,10,WOODS[2]);rust(d,g,10,18,30,26)
-for lv in range(4): part(f'fence_{lv}',120,64,fence(lv));part(f'gate_{lv}',120,64,gate(lv));part(f'alley_{lv}',48,150,alley(lv))
+for lv in range(4):
+    for dm in range(3): part(f'fence_{lv}_{dm}',120,64,fence(lv,dm));part(f'gate_{lv}_{dm}',120,64,gate(lv,dm))
+part('fence_broken',120,64,fence(-1,0));part('gate_broken',120,64,gate(-1,0))
+part('nails',120,40,nails);part('spikes',120,40,spikes);part('lure',28,34,lure);part('cans',960,16,cans)
+# weapons: 48x48, held at the middle, pointing up
+def weapon(kind):
+    def f(im,d,g):
+        if kind=='bat': d.polygon([(22,30),(26,30),(28,4),(20,4)],fill=(138,104,70),outline=OL)
+        if kind=='pipe': box(d,22,2,5,30,(140,140,144));box(d,19,2,10,5,(110,110,114))
+        if kind=='hatchet': box(d,22,4,4,28,(120,88,58));d.polygon([(26,5),(36,3),(36,16),(26,13)],fill=(160,160,164),outline=OL)
+        if kind=='spear': box(d,22,8,4,39,(128,96,64));d.polygon([(24,-1),(29,10),(19,10)],fill=(190,190,194),outline=OL)
+        if kind=='crossbow': box(d,22,8,5,26,(112,82,56));d.arc([8,4,40,26],180,360,fill=(170,170,174),width=3);d.line([9,15,40,15],fill=(214,206,186))
+    return f
+for k in ('bat','pipe','hatchet','spear','crossbow'): part('weapon_'+k,48,48,weapon(k))
 part('tower',88,120,tower(True));part('tower_site',88,120,tower(False));part('tower_rail',88,120,tower_rail)
 
 
@@ -159,5 +202,6 @@ def crew(shirt,apron,hair):
     return f
 recolour('seoyeon',crew((.49,.42,1.05),(.12,.14,1.5),(.6,.12,.62)))
 recolour('harin',crew((.12,.60,1.15),(.62,.30,.75),(.05,.55,1.35)))
+recolour('minjun',crew((.02,.42,.95),(.28,.18,1.0),(.08,.25,.42)))
 recolour('infected',lambda h,s,v,y:(.22 if s<.75 else .10,s*.28,v*.80))
 print('done')
