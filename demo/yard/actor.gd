@@ -108,12 +108,12 @@ func _show() -> void:
 		a = "down" if _sheets.has("down") else "idle_front"
 		f = 0
 	elif moving():
-		f = int(_anim * speed / 9.4) % 8
 		if absf(_dir.x) > absf(_dir.y):
 			a = "walk_right"
 			flip = _dir.x < 0.0
 		else:
 			a = "walk_front" if _dir.y > 0.0 else "walk_back"
+		f = int(_anim * speed / 75.0 * _frames(a)) % _frames(a)      # one full stride every 75 px
 	elif _act != "":
 		a = _act
 		f = mini(_frames(a) - 1, int(_act_t / _act_len * _frames(a)))
@@ -123,7 +123,7 @@ func _show() -> void:
 		f = int(_anim / float(LOOPS[a])) % _frames(a)
 	elif not _sheets.has(a):
 		a = a.replace("idle", "walk")        # the infected have no idle: they sway on the spot
-		f = 2 + int(_anim / 0.6) % 2
+		f = int(_frames(a) * 0.3) + int(_anim / 0.6) % 2
 	_sprite.texture = _sheets[a]
 	_sprite.region_rect = Rect2(f * 96, 0, 96, 96)
 	_sprite.flip_h = flip

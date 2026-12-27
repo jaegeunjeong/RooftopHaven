@@ -59,7 +59,7 @@ const BENCH := Vector2(172, 184)
 const WAVES: Array[Vector2i] = [Vector2i(208, 4), Vector2i(225, 6), Vector2i(243, 8), Vector2i(260, 10), Vector2i(274, 12)]   # hour x10, how many
 const DAY := Color(1.0, 0.97, 0.90)
 const EVENING := Color(0.86, 0.62, 0.48)
-const NIGHT := Color(0.44, 0.48, 0.64)
+const NIGHT := Color(0.46, 0.49, 0.62)
 
 
 ## One piece of the line, 0-7; 3 is the gate. How well it holds shows only in how it looks.
@@ -147,6 +147,7 @@ var _dragging := false
 var _tint := CanvasModulate.new()
 var _lamps: Array[PointLight2D] = []
 var _smoke: AnimatedSprite2D
+var _dents: Sprite2D
 var _flames: Array[AnimatedSprite2D] = []
 var _tower_art: Array[Sprite2D] = []
 var _rails: Array[Sprite2D] = []
@@ -230,9 +231,9 @@ func _ready() -> void:
 	_person("seoyeon", "서연", PEOPLE + "seoyeon/", Vector2(310, 430)).arm("bat")
 	_person("harin", "하린", PEOPLE + "harin/", Vector2(390, 446)).arm("pipe")
 	_person("minjun", "민준", PEOPLE + "minjun/", Vector2(470, 432)).arm("hatchet")
-	for l: Array in [[Vector2(360, 520), 1.0, 175.0], [Vector2(480, 520), 1.0, 175.0], [Vector2(240, 520), 0.7, 130.0], [Vector2(600, 520), 0.7, 130.0],
-			[Vector2(720, 520), 0.7, 130.0], [Vector2(8, 520), 0.8, 150.0], [Vector2(120, 540), 0.4, 110.0], [Vector2(840, 520), 0.7, 130.0], [Vector2(952, 520), 0.8, 150.0],
-			[Vector2(225, 105), 0.9, 150.0], [Vector2(458, 158), 0.9, 180.0], [Vector2(838, 150), 0.6, 130.0]]:
+	for l: Array in [[Vector2(360, 530), 0.95, 150.0], [Vector2(480, 530), 0.95, 150.0], [Vector2(8, 530), 0.9, 150.0], [Vector2(952, 530), 0.9, 150.0],
+			[Vector2(200, 570), 0.35, 130.0], [Vector2(640, 570), 0.35, 130.0], [Vector2(790, 570), 0.35, 130.0],
+			[Vector2(225, 105), 0.9, 130.0], [Vector2(458, 158), 1.0, 170.0], [Vector2(934, 212), 0.5, 80.0]]:
 		_lamp(l[0], l[1], l[2])
 	add_child(_cam)
 	_cam.position = Vector2(480, 0)
@@ -267,7 +268,7 @@ func _furnish() -> void:
 	for f: Array in [["facility/shelf_1", 14, 185], ["bench", 94, 183], ["facility/bench2", 251, 185], ["facility/stove", 410, 185],
 			["facility/clinic", 505, 185], ["facility/bed_1", 16, 330], ["facility/bed_2", 134, 330], ["facility/bed_3", 441, 330],
 			["facility/bed_4", 559, 330], ["facility/rain", 6, 478], ["facility/garden_sprout_2", 80, 454],
-			["facility/garden_potato_1", 80, 524], ["car/car_0", 730, 272]]:
+			["facility/garden_potato_1", 80, 524], ["facility/comms", 622, 524], ["car/car_0", 730, 272]]:
 		var s := Sprite2D.new()
 		s.texture = load("res://art/facilities/workbench/workbench.png" if f[0] == "bench" else ART + f[0] + ".png")
 		s.centered = false
@@ -291,13 +292,32 @@ func _furnish() -> void:
 	_smoke.visible = false
 	_smoke.play("default")
 	add_child(_smoke)
-	for x: int in [0, 240, 360, 480, 600, 720, 840, 960]:
+	_dents = Sprite2D.new()
+	_dents.centered = false
+	_dents.offset = Vector2(0, -136)
+	_dents.position = Vector2(730, 272.5)
+	_sort.add_child(_dents)
+	for x: int in [0, 360, 480, 960]:
 		var post := Sprite2D.new()
 		post.texture = load(ART + "defense/torch.png")
 		post.position = Vector2(clampi(x, 8, 952), 599)
 		post.offset = Vector2(0, -58)
 		_sort.add_child(post)
 		_flame(Vector2(post.position.x, 539))
+
+
+## Whoever stands on a tower is lit by its lamp.
+func _hang_lamp(i: int) -> void:
+	for part: String in ["tower_lamp", "tower_lamp_light"]:
+		var s := Sprite2D.new()
+		s.texture = load(ART + "defense/" + part + ".png")
+		s.centered = false
+		s.offset = Vector2(-48, -139)
+		s.position = TOWERS[i] + Vector2(0, 3)
+		if part == "tower_lamp_light":
+			s.material = _unlit()
+		_sort.add_child(s)
+	_lamp(TOWERS[i] + Vector2(-20, -112), 1.15, 105.0)
 
 
 func _unlit() -> CanvasItemMaterial:
@@ -580,6 +600,7 @@ func _work(delta: float) -> void:
 			towers[i] = true
 			_tower_art[i].texture = load(ART + "defense/tower_back.png")
 			_rails[i].visible = true
+			_hang_lamp(i)
 			_say("망루가 섰습니다. 누르면 사람을 올릴 수 있습니다.")
 		"trap":
 			if t["id"] == "lure":
@@ -1076,7 +1097,11 @@ func _process(delta: float) -> void:
 		b["at"] = (b["at"] as Vector2) - Vector2(0, delta * 6.0)
 		if float(b["left"]) <= 0.0:
 			bubbles.erase(b)
-	_smoke.visible = car_hp < 60.0
+	_smoke.visible = car_hp < 45.0
+	var dents := "" if car_hp > 85.0 else ("car_hurt_1" if car_hp > 50.0 else "car_hurt_2")
+	if _dents.get_meta("art", "") != dents:
+		_dents.set_meta("art", dents)
+		_dents.texture = load(ART + "car/" + dents + ".png") if dents != "" else null
 	_light()
 	_refresh_ui(delta)
 
