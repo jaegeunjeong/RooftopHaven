@@ -56,6 +56,14 @@ func _draw() -> void:
 			var y := at.y + sin(k * 2.4) * 14.0
 			draw_rect(Rect2(roundf(at.x + x), roundf(y - h), 6, roundf(h)), Color(0.95, 0.45, 0.13, 0.9))
 			draw_rect(Rect2(roundf(at.x + x) + 1, roundf(y - h * 0.55), 4, roundf(h * 0.55)), Color(1.0, 0.82, 0.35, 0.95))
+	var font := ThemeDB.fallback_font
+	for b in yard.bubbles:
+		var size := 17 if b["loud"] else 14
+		var wide := font.get_string_size(b["text"], HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+		var at: Vector2 = (b["at"] as Vector2 - Vector2(wide / 2.0, 0)).round()
+		var fade := minf(1.0, float(b["left"]) * 2.0)
+		draw_string_outline(font, at, b["text"], HORIZONTAL_ALIGNMENT_LEFT, -1, size, 5, Color(0.05, 0.04, 0.04, fade))
+		draw_string(font, at, b["text"], HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(1.0, 0.45, 0.32, fade) if b["loud"] else Color(1.0, 0.9, 0.7, fade))
 	if yard.aiming:
 		var m := yard.mouse
 		var ok := m.y >= 604.0

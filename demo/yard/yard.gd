@@ -77,6 +77,13 @@ class Slot extends RefCounted:
 	func max_hp() -> float:
 		return MAX_HP[level] if level >= 0 else 1.0
 
+	## 0 sound, 1 battered, 2 about to go, 3 broken: told by looks, sway, falling bits and shouts.
+	func stage() -> int:
+		if level < 0:
+			return 3
+		var k := hp / max_hp()
+		return 0 if k > 0.7 else (1 if k > 0.35 else 2)
+
 	func rect() -> Rect2:
 		return Rect2(index * 120.0 + 2, 540, 116, 62)
 
@@ -87,8 +94,7 @@ class Slot extends RefCounted:
 		var base := "gate_" if index == 3 else "fence_"
 		if level < 0:
 			return base + "broken"
-		var k := hp / max_hp()
-		return "%s%d_%d" % [base, level, 0 if k > 0.7 else (1 if k > 0.35 else 2)]
+		return "%s%d_%d" % [base, level, stage()]
 
 	func work_at() -> Vector2:
 		return Vector2(index * 120.0 + 34, 576)
@@ -109,6 +115,8 @@ var rack := {"bat": 0, "pipe": 0, "hatchet": 0, "spear": 0, "crossbow": 0}
 var cans := false
 var aiming := false
 var mouse := Vector2.ZERO
+var bubbles: Array[Dictionary] = []
+var _quake := 0.0
 var throws: Array[Dictionary] = []
 var fires: Array[Dictionary] = []
 var tasks: Array[Dictionary] = []        # {"kind", "i", "id", "left", "total", "cost"}
@@ -732,15 +740,46 @@ func _burn(delta: float) -> void:
 
 
 func _hurt_slot(s: Slot, dmg: float) -> void:
+	var was := s.stage()
 	s.hp -= dmg
 	if s.hp <= 0.0:
 		s.level = -1
 		s.hp = 0.0
 		s.lure = false
 		_dress_trap(s)
-		_burst(s.rect().get_center(), Color(0.72, 0.56, 0.36), 26)
 		_say(s.title() + "이(가) 뚫렸다!", 5.0)
 	_dress(s)
+	var now := s.stage()
+	if now > was:
+		var c := s.rect().get_center()
+		_burst(c, Color(0.72, 0.56, 0.36), [0, 12, 22, 44][now])
+		_burst(c + Vector2(0, 20), Color(0.60, 0.55, 0.46), [0, 6, 14, 30][now])
+		_quake = maxf(_quake, [0.0, 1.0, 2.5, 6.0][now])
+		_shout(s, ["", "금이 갔어!", "%s 못 버텨!" % s.title(), "뚫렸다!"][now], ["", "쩍", "우지끈", "와르르"][now])
+
+
+## The nearest guard calls it out; with nobody there, only the noise of it.
+func _shout(s: Slot, words: String, noise: String) -> void:
+	for a in people:
+		if a.guard and not a.down and absf(a.position.x - (s.index * 120.0 + 60.0)) < 110.0:
+			bubbles.append({"at": a.position + Vector2(0, -98 - a.lift), "text": words, "left": 2.2, "loud": s.stage() >= 2})
+			return
+	bubbles.append({"at": Vector2(s.index * 120.0 + 60, 530), "text": noise, "left": 1.8, "loud": s.stage() >= 2})
+
+
+## A piece about to go keeps swaying and shedding bits, hit or not.
+func _creak(s: Slot, delta: float) -> void:
+	var base := Vector2(s.index * 120.0, 598)
+	var push := Vector2(sin(hour * 900.0) * 2.0 * s.shake, 0)
+	s.sprite.skew = 0.0
+	if s.stage() == 2:
+		var sway := sin(hour * 90.0 + s.index) * 0.5 + sin(hour * 230.0) * 0.2
+		s.sprite.skew = 0.05 + sway * 0.035 + s.shake * 0.05
+		push += Vector2(0, 1)
+		if randf() < delta * 2.5:
+			chips.append({"at": Vector2(s.index * 120.0 + randf_range(10, 110), 556), "v": Vector2(randf_range(-12, 12), 0),
+					"col": Color(0.66, 0.52, 0.36), "life": 0.55})
+	s.sprite.position = (base + push).round()
 
 
 func _hurt_foe(e: YardActor, dmg: float, quiet: bool = false) -> void:
@@ -898,7 +937,14 @@ func _process(delta: float) -> void:
 		_check_end()
 	for s in slots:
 		s.shake = move_toward(s.shake, 0.0, step * 5.0)
-		s.sprite.position = Vector2(s.index * 120.0, 598) + Vector2(sin(hour * 900.0) * 2.0 * s.shake, 0).round()
+		_creak(s, step)
+	_quake = move_toward(_quake, 0.0, delta * 9.0)
+	_cam.offset = Vector2(randf_range(-_quake, _quake), randf_range(-_quake, _quake)).round()
+	for b in bubbles.duplicate():
+		b["left"] = float(b["left"]) - delta
+		b["at"] = (b["at"] as Vector2) - Vector2(0, delta * 6.0)
+		if float(b["left"]) <= 0.0:
+			bubbles.erase(b)
 	_light()
 	_refresh_ui(delta)
 
@@ -1255,7 +1301,7 @@ func _refresh_alert() -> void:
 		if hour - s.hit_at < 0.08:
 			var at := s.rect().get_center().y
 			if at > low or at < top:
-				text = s.title() + " 공격받는 중"
+				text = s.title() + (" 무너지기 직전!" if s.stage() == 2 else " 공격받는 중")
 				y = at
 	for e in foes:
 		if e.goal < 0 and (e.position.y < top or e.position.y - 60.0 > low):
