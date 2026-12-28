@@ -1,6 +1,6 @@
 class_name YardOverlay
 extends Node2D
-## Marks over the world that must stay readable at night: health bars, bolts, chips, highlights.
+## Marks over the world that must stay readable at night: the infected's health, bolts, chips, highlights.
 
 var yard: Yard
 
@@ -27,9 +27,6 @@ func _draw() -> void:
 					draw_rect(Rect2(at.x - 44, at.y - 88 + k * 11, 1, 6), Color(1, 0.92, 0.7, 0.45))
 					draw_rect(Rect2(at.x + 43, at.y - 88 + k * 11, 1, 6), Color(1, 0.92, 0.7, 0.45))
 				draw_string(ThemeDB.fallback_font, at + Vector2(-44, -40), "망루 자리", HORIZONTAL_ALIGNMENT_CENTER, 88, 12, Color(1, 0.94, 0.78, 0.7))
-	for a in yard.people:
-		if a.hp < a.max_hp and not a.down:
-			_bar(a.position + Vector2(0, -92 - a.lift), 30.0, a.hp / a.max_hp, Color(0.45, 0.68, 0.36))
 	for e in yard.foes:
 		if e.hp < e.max_hp:
 			_bar(e.position + Vector2(0, -90), 24.0, e.hp / e.max_hp, Color(0.8, 0.3, 0.24))

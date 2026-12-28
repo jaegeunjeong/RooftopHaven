@@ -125,7 +125,7 @@ func city(pick: String = "") -> void:
 	_free = true
 	var left := Vector2(12, 92)
 	var head := yard._label("%d일째 %s · 어디로 보낼까?" % [yard.day, yard.clock_text(yard.hour)], 17, GOLD)
-	head.position = Vector2(14, 58)
+	head.position = Vector2(14, 60)
 	_root.add_child(head)
 	var map := _picture(_root, load(PLACES + "city_map.png"))
 	map.position = left

@@ -61,10 +61,10 @@ const WEAPONS := {
 	"spear": {"name": "긴 창", "dmg": 16.0, "cool": 1.1, "reach": 104.0},
 	"crossbow": {"name": "석궁", "dmg": 17.0, "cool": 1.6, "reach": 310.0},
 }
-const NAMES := {"food": "식량", "wood": "목재", "scrap": "고철", "cloth": "천", "rope": "끈", "fuel": "연료", "parts": "부품", "bolts": "볼트", "fire": "화염병",
+const NAMES := {"food": "식량", "water": "물", "wood": "목재", "scrap": "고철", "cloth": "천", "rope": "끈", "fuel": "연료", "parts": "부품", "bolts": "볼트", "fire": "화염병",
 		"tire": "바퀴", "battery": "배터리"}
 const RARE: Array[String] = ["tire", "battery"]          # shown only once there is one
-const ICONS := {"food": "canned_food", "fire": "firebomb"}
+const ICONS := {"food": "canned_food", "water": "bottled_water", "fire": "firebomb"}
 ## The truck: what each step needs, what it gives.
 const CAR: Array[Dictionary] = [
 	{"name": "바퀴 달고 차체 펴기", "cost": {"tire": 1, "scrap": 5, "parts": 2}, "secs": 16.0, "done": "차가 네 바퀴로 섰다!"},
@@ -72,16 +72,20 @@ const CAR: Array[Dictionary] = [
 ]
 const CAR_FIX := {"scrap": 2}
 const MEND := {"cloth": 1}
+## Everyone gets hungry and thirsty by the hour, more so on the road, and helps themselves at home.
+const NEED := 0.025
+const MEAL := 0.6
+const RAIN := 3                          # water in the barrel every morning
 ## Where people can be sent: hours there and back, what one trip of two brings (least, most).
 const PLACES := {
 	"store": {"name": "편의점", "icon": "store", "map": Vector2(122, 232), "hours": 4.0, "danger": 0,
-			"info": "가깝다. 먹을 것이 남아 있다.", "loot": {"food": Vector2i(6, 8), "cloth": Vector2i(1, 1), "rope": Vector2i(1, 1), "scrap": Vector2i(1, 2)}},
+			"info": "가깝다. 먹을 것과 물이 남아 있다.", "loot": {"food": Vector2i(6, 8), "water": Vector2i(4, 5), "cloth": Vector2i(1, 1), "rope": Vector2i(1, 1), "scrap": Vector2i(1, 2)}},
 	"mall": {"name": "의류 상가", "icon": "mall", "map": Vector2(317, 73), "hours": 5.0, "danger": 0,
 			"info": "천과 끈이 많다. 치료와 화염병에 쓴다.", "loot": {"cloth": Vector2i(4, 5), "rope": Vector2i(3, 4), "wood": Vector2i(3, 4), "food": Vector2i(1, 2)}},
 	"hardware": {"name": "철물점", "icon": "hardware", "map": Vector2(143, 83), "hours": 6.0, "danger": 1,
 			"info": "목재와 고철. 울타리를 쌓을 재료다.", "loot": {"wood": Vector2i(13, 16), "scrap": Vector2i(5, 7), "parts": Vector2i(1, 2), "rope": Vector2i(1, 2)}},
 	"gas": {"name": "주유소", "icon": "gas", "map": Vector2(567, 245), "hours": 6.0, "danger": 1,
-			"info": "연료와 부품. 운이 좋으면 배터리도 있다.", "loot": {"fuel": Vector2i(4, 5), "food": Vector2i(2, 3), "scrap": Vector2i(2, 4), "parts": Vector2i(1, 2)}},
+			"info": "연료와 부품. 운이 좋으면 배터리도 있다.", "loot": {"fuel": Vector2i(4, 5), "water": Vector2i(2, 3), "food": Vector2i(2, 3), "scrap": Vector2i(2, 4), "parts": Vector2i(1, 2)}},
 	"junk": {"name": "폐차장", "icon": "junkyard", "map": Vector2(547, 79), "hours": 8.0, "danger": 2,
 			"info": "멀고 위험하다. 차에 달 바퀴와 부품이 있다.", "loot": {"scrap": Vector2i(8, 11), "parts": Vector2i(3, 4), "wood": Vector2i(2, 3)}},
 }
@@ -156,7 +160,7 @@ var people: Array[YardActor] = []
 var foes: Array[YardActor] = []
 var shots: Array[Dictionary] = []
 var chips: Array[Dictionary] = []
-var stock := {"food": 10, "wood": 18, "scrap": 10, "cloth": 2, "rope": 2, "fuel": 1, "parts": 0, "bolts": 8, "fire": 0, "tire": 0, "battery": 0}
+var stock := {"food": 10, "water": 8, "wood": 18, "scrap": 10, "cloth": 2, "rope": 2, "fuel": 1, "parts": 0, "bolts": 8, "fire": 0, "tire": 0, "battery": 0}
 var day := 1
 var trips: Array[Dictionary] = []        # {"place", "who", "state", "left_at", "back", "call_at", "call", "more", "notes"}
 var visits := {}                         # place -> times emptied
@@ -174,6 +178,9 @@ var _car_glow: Sprite2D
 var _was_speed := 1.0
 var _rush := false                       # hurrying to the evening or the morning
 var _trip_button: Button
+var _side: YardSidebar
+var _folder: Button
+var _cam_x := 480.0
 var _skip: Button
 var _drop_button: Button
 var rack := {"bat": 0, "pipe": 0, "hatchet": 0, "spear": 0, "crossbow": 0}
@@ -195,7 +202,6 @@ var _sides: Array[float] = []          # where each wave gathers, x on the road
 var _warned := -1
 var _floor := Node2D.new()
 var _cans_art: Node2D
-var _crew_row: VBoxContainer
 var _throw_button: Button
 var _picked := {}
 var _hover := {}
@@ -222,9 +228,9 @@ var _stock_labels: Dictionary = {}
 var _speed_row: HBoxContainer
 var _menu: PanelContainer
 var _menu_key := ""
-var _queue: Label
 var _alert: Button
 var _alert_y := 0.0
+var _alert_x := 480.0
 var _said_t := 0.0
 var _speed := 1.0
 
@@ -429,10 +435,8 @@ func _next_day() -> void:
 		lines.append("밤새 감염체 %d마리를 막아 냈다.%s" % [kills - _night_kills, " 울타리 %d칸이 무너졌다." % _night_broken if _night_broken > 0 else ""])
 	else:
 		lines.append("아무 일 없는 밤이었다.")
-	var mouths := people.size()
-	var ate := mini(mouths, int(stock["food"]))
-	stock["food"] = int(stock["food"]) - ate
-	lines.append("모두 %d끼를 먹었다. 식량이 %d개 남았다." % [ate, int(stock["food"])] if ate == mouths else "먹을 것이 모자라 굶은 사람이 있다. 모두 기운이 없다.")
+	stock["water"] = int(stock["water"]) + RAIN
+	lines.append("빗물통에 물이 %d통 모였다. 식량 %d, 물 %d. 하루에 넷이서 4씩 쓴다." % [RAIN, int(stock["food"]), int(stock["water"])])
 	for a in people:
 		if a.heal_at > 0.0:
 			a.heal_at -= 24.0
@@ -445,7 +449,7 @@ func _next_day() -> void:
 		elif not a.down:
 			var slept := not a.guard and not a.away
 			a.hp = minf(a.max_hp, a.hp + (34.0 if slept else 22.0))
-			a.tired = clampf(a.tired + (-0.8 if slept else (0.0 if not _raid.is_empty() else -0.3)) + (0.35 if ate < mouths else 0.0), 0.0, 1.0)
+			a.tired = clampf(a.tired + (-0.8 if slept else (0.0 if not _raid.is_empty() else -0.3)), 0.0, 1.0)
 			a.asleep = false
 	day += 1
 	_plan_night()
@@ -458,13 +462,30 @@ func _next_day() -> void:
 	screens.morning("%d일째 아침" % day, lines, "하루 시작")
 
 
+## Hunger and thirst. At home people eat and drink by themselves while there is any.
+func _needs(hours: float) -> void:
+	for a in people:
+		var k := NEED * hours * (1.5 if a.trip else 1.0)
+		a.food = maxf(0.0, a.food - k)
+		a.water = maxf(0.0, a.water - k)
+		if not a.trip:
+			if a.food < 0.45 and int(stock["food"]) > 0:
+				stock["food"] = int(stock["food"]) - 1
+				a.food += MEAL
+			if a.water < 0.45 and int(stock["water"]) > 0:
+				stock["water"] = int(stock["water"]) - 1
+				a.water += MEAL
+		if (a.food <= 0.0 or a.water <= 0.0) and not a.down:
+			a.hp = maxf(5.0, a.hp - 2.0 * hours)
+
+
 # ------------------------------------------------------------------ expeditions
 
 func shape(a: YardActor) -> String:
 	if a.down:
 		return "다침"
 	var t := "지침" if a.tired > 0.6 else ("피곤함" if a.tired > 0.3 else "멀쩡함")
-	return t + (" · 상처" if a.hp < a.max_hp * 0.6 else "")
+	return t + (" · 상처" if a.hp < a.max_hp * 0.6 else "") + (" · 배고픔" if a.food < 0.25 else "") + (" · 목마름" if a.water < 0.25 else "")
 
 
 func cannot_go(a: YardActor) -> String:
@@ -1259,9 +1280,9 @@ func _strike(a: YardActor) -> void:
 			return
 
 
-## The tired hit softer; with the headlights on everyone sees what they hit.
+## The tired and the hungry hit softer; with the headlights on everyone sees what they hit.
 func _might(a: YardActor) -> float:
-	return (1.0 - 0.3 * a.tired) * (1.15 if car_stage >= 2 else 1.0)
+	return (1.0 - 0.3 * a.tired) * (1.15 if car_stage >= 2 else 1.0) * (0.8 if a.food < 0.15 or a.water < 0.15 else 1.0)
 
 
 # ------------------------------------------------------------------ fire bombs
@@ -1440,7 +1461,7 @@ func _spawn(delta: float) -> void:
 				_set_speed(1.0)
 			for a in people:
 				a.asleep = a.asleep and a.down
-			_go_to(478.0)
+			_go_to(478.0, _sides[_wave - 1])
 			_say("길에서 감염체가 온다!", 6.0)
 	var had := not foes.is_empty()
 	for e in foes.duplicate():
@@ -1551,7 +1572,9 @@ func _process(delta: float) -> void:
 	var step := delta * _speed
 	_camera(delta)
 	if not ended:
-		hour += step / _pace()
+		var passed := step / _pace()
+		hour += passed
+		_needs(passed)
 		_run_trips()
 		_omens()
 		_dawn()
@@ -1705,17 +1728,33 @@ func _camera(delta: float) -> void:
 	var hi := 700.0 - (270.0 - BOTTOM) / _zoom
 	_cam_y = clampf(_cam_y, lo, hi)
 	var half := 480.0 / _zoom
-	var x := clampf(_cam.position.x, half, 960.0 - half)
-	if _zoom > 1.0 and not _dragging:
-		if Input.is_physical_key_pressed(KEY_A):
-			x -= 420.0 * delta / _zoom
-		if Input.is_physical_key_pressed(KEY_D):
-			x += 420.0 * delta / _zoom
-	_cam.position = Vector2(clampf(x, half, 960.0 - half), lerpf(_cam.position.y, _cam_y, 1.0 - exp(-delta * 12.0)))
+	var across := 0.0                        # the map slides under the side panel: it can show either end
+	if Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT):
+		across -= 1.0
+	if Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT):
+		across += 1.0
+	if _bot == "" and get_window().has_focus() and across == 0.0:
+		var mx := get_viewport().get_mouse_position().x
+		across = -1.0 if mx <= 3.0 else (1.0 if mx >= 957.0 else 0.0)
+	_cam_x = clampf(_cam_x + across * 420.0 * delta / _zoom, half - _side.wide() / _zoom, 960.0 - half)
+	_cam.position = Vector2(lerpf(_cam.position.x, _cam_x, 1.0 - exp(-delta * 12.0)), lerpf(_cam.position.y, _cam_y, 1.0 - exp(-delta * 12.0)))
 
 
-func _go_to(y: float) -> void:
+## Look there; with an x, slide sideways just enough to bring it out from under the panel.
+func _go_to(y: float, x: float = -1.0) -> void:
 	_cam_y = y
+	if x >= 0.0:
+		_cam_x = clampf(_cam_x, x - 330.0, x + 480.0 - _side.wide() - 110.0)
+
+
+func pick_person(i: int) -> void:
+	var a := people[i]
+	if not a.visible or screens.open:
+		return
+	_go_to(a.position.y - 20.0, a.position.x)
+	if i > 0:
+		_picked = {"kind": "person", "i": i, "rect": a.body_rect()}
+		_menu_key = ""
 
 
 func _world_at(p: Vector2) -> Vector2:
@@ -1734,7 +1773,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				_close_menu()
 		elif mb.pressed and mb.button_index == MOUSE_BUTTON_WHEEL_UP:
 			_zoom = 2.0
-			_cam.position.x = _world_at(mb.position).x
+			_cam_x = _world_at(mb.position).x
 			_cam_y = _world_at(mb.position).y
 		elif mb.pressed and mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			_zoom = 1.0
@@ -1742,7 +1781,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		var mm := event as InputEventMouseMotion
 		if _dragging:
 			_cam_y -= mm.relative.y / _zoom
-			_cam.position.x -= mm.relative.x / _zoom
+			_cam_x -= mm.relative.x / _zoom
 		mouse = _world_at(mm.position)
 		_hover = {} if aiming else _thing_at(mouse)
 	elif event is InputEventKey and event.pressed and not event.echo and screens.open:
@@ -1751,7 +1790,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventKey and event.pressed and not event.echo:
 		match (event as InputEventKey).keycode:
 			KEY_SPACE:
-				_go_to(hero.position.y - 20.0)
+				_go_to(hero.position.y - 20.0, hero.position.x)
+			KEY_TAB:
+				_side_fold()
 			KEY_R:
 				if ended:
 					get_tree().reload_current_scene()
@@ -1767,6 +1808,12 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_2: _set_speed(2.0)
 			KEY_3: _set_speed(4.0)
 			KEY_P: _set_speed(0.0 if _speed > 0.0 else 1.0)
+
+
+func _side_fold() -> void:
+	_side.fold()
+	_folder.text = "▶" if _side.folded else "접기"
+	_folder.reset_size()
 
 
 func _open_map() -> void:
@@ -1852,7 +1899,7 @@ func _build_ui() -> void:
 	_ui.add_child(bar)
 	_stock_row = HBoxContainer.new()
 	_stock_row.position = Vector2(8, 540 - BOTTOM + 8)
-	_stock_row.add_theme_constant_override("separation", 9)
+	_stock_row.add_theme_constant_override("separation", 5)
 	_ui.add_child(_stock_row)
 	for k: String in NAMES:
 		var box := HBoxContainer.new()
@@ -1868,15 +1915,18 @@ func _build_ui() -> void:
 		box.visible = not RARE.has(k)
 		box.add_child(l)
 		_stock_row.add_child(box)
-	_queue = _label("", 12, Color(0.86, 0.80, 0.66))
-	_queue.position = Vector2(8, TOP + 86)
-	_queue.size = Vector2(230, 40)
-	_queue.add_theme_constant_override("outline_size", 4)
-	_queue.add_theme_color_override("font_outline_color", Color(0.05, 0.05, 0.05))
-	_ui.add_child(_queue)
+	_side = YardSidebar.new()
+	_side.yard = self
+	_ui.add_child(_side)
+	_cam_x = 480.0 - YardSidebar.WIDE
 	_drop_button = _button("일 비우기", _drop_tasks, 12)
-	_drop_button.position = Vector2(8, TOP + 124)
+	_drop_button.position = Vector2(72, TOP + 428)
 	_ui.add_child(_drop_button)
+	var folder := _button("접기", _side_fold, 12)
+	folder.position = Vector2(4, TOP + 428)
+	folder.tooltip_text = "Tab"
+	_ui.add_child(folder)
+	_folder = folder
 	_skip = _button("저녁으로", _hurry, 13)
 	_skip.position = Vector2(884, 540 - BOTTOM + 10)
 	_ui.add_child(_skip)
@@ -1886,18 +1936,7 @@ func _build_ui() -> void:
 	_trip_button = _button("원정 (M)", _open_map, 13)
 	_trip_button.position = Vector2(808, 540 - BOTTOM + 10)
 	_ui.add_child(_trip_button)
-	_crew_row = VBoxContainer.new()
-	_crew_row.position = Vector2(6, TOP + 5)
-	_crew_row.add_theme_constant_override("separation", 3)
-	_ui.add_child(_crew_row)
-	for i in range(1, people.size()):
-		var cb := _button("", func() -> void:
-			_go_to(people[i].position.y - 20.0)
-			_picked = {"kind": "person", "i": i, "rect": people[i].body_rect()}
-			_menu_key = "", 12)
-		cb.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		_crew_row.add_child(cb)
-	_alert = _button("", func() -> void: _go_to(_alert_y), 14)
+	_alert = _button("", func() -> void: _go_to(_alert_y, _alert_x), 14)
 	_alert.add_theme_color_override("font_color", Color(1.0, 0.55, 0.42))
 	_alert.visible = false
 	_ui.add_child(_alert)
@@ -1945,36 +1984,29 @@ func _refresh_ui(delta: float) -> void:
 			l.modulate = Color(1.0, 0.42, 0.34) if int(stock[k]) < (people.size() if k == "food" else 1) else Color.WHITE
 		if RARE.has(k):
 			(l.get_parent() as Control).visible = int(stock[k]) > 0
-	if tasks.is_empty():
-		_queue.text = "기술자: 쉬는 중"
-	else:
-		var t := tasks[0]
-		_queue.text = "기술자: %s  %d%%\n다음: %s" % [_task_name(t), int(100.0 * (1.0 - float(t["left"]) / float(t["total"]))),
-				_task_name(tasks[1]) + (" 외 %d" % (tasks.size() - 2) if tasks.size() > 2 else "") if tasks.size() > 1 else "없음"]
-	_drop_button.visible = not tasks.is_empty()
+	_drop_button.visible = not tasks.is_empty() and not _side.folded
 	_throw_button.disabled = int(stock["fire"]) <= 0
 	_throw_button.visible = is_night()
 	_trip_button.visible = not is_night()
 	_skip.text = "아침으로" if is_night() else "저녁으로"
 	_skip.disabled = not foes.is_empty()
-	for i in range(1, people.size()):
-		var a := people[i]
-		var line := "%s · %s · %s" % [a.title, WEAPONS[a.weapon]["name"], _doing(a)]
-		var cb: Button = _crew_row.get_child(i - 1)
-		if cb.text != line:
-			cb.text = line
-			cb.modulate = Color(1.0, 0.5, 0.45) if a.down else (Color.WHITE if a.guard or a.trip else Color(0.75, 0.75, 0.75))
 	_refresh_alert()
 	_refresh_menu()
 
 
-func _doing(a: YardActor) -> String:
+## Two short lines for the side panel: what they are at, and the next thing worth knowing.
+func doing_lines(a: YardActor) -> Array[String]:
 	if a.down:
-		return "쓰러짐" if a.heal_at <= 0.0 else "누워 있음"
+		return ["쓰러졌다" if a.heal_at <= 0.0 else "누워 있음", "" if a.heal_at <= 0.0 else ("내일 일어남" if a.heal_at >= 24.0 else clock_text(a.heal_at) + " 일어남")]
+	if a == hero:
+		if tasks.is_empty():
+			return ["자는 중" if a.asleep else "쉬는 중", ""]
+		var t := tasks[0]
+		return ["%d%% %s" % [int(100.0 * (1.0 - float(t["left"]) / float(t["total"]))), _task_name(t)], "다음 일 %d개" % (tasks.size() - 1) if tasks.size() > 1 else ""]
 	for t in trips:
 		if (t["who"] as Array).has(a):
-			return "%s (%s)" % [PLACES[t["place"]]["name"], clock_text(float(t["back"]))]
-	return ("경비" if a.guard else ("잠" if a.asleep else "쉼")) + (" · 지침" if a.tired > 0.6 else (" · 피곤함" if a.tired > 0.3 else ""))
+			return ["원정 " + String(PLACES[t["place"]]["name"]), clock_text(float(t["back"])) + " 돌아옴"]
+	return [("망루 경비" if a.post >= 100 else "경비 · " + slots[a.post].title()) if a.guard and a.post >= 0 else ("자는 중" if a.asleep else "쉬는 중"), String(WEAPONS[a.weapon]["name"])]
 
 
 ## Something is happening where the player is not looking: say so at that edge; click to go there.
@@ -1989,15 +2021,17 @@ func _refresh_alert() -> void:
 			if at > low or at < top:
 				text = s.title() + (" 무너지기 직전!" if s.stage() == 3 else " 공격받는 중")
 				y = at
+				_alert_x = s.rect().get_center().x
 	for e in foes:
 		if e.goal < 0 and (e.position.y < top or e.position.y - 60.0 > low):
 			text = "안으로 들어왔다"
 			y = e.position.y
+			_alert_x = e.position.x
 	_alert.visible = text != "" and not ended
 	if text != "":
 		_alert_y = y
 		_alert.text = ("▲ " if y < _cam.position.y else "▼ ") + text
-		_alert.position = Vector2(480.0 - _alert.size.x / 2.0, TOP + 6 if y < _cam.position.y else 540.0 - BOTTOM - 34)
+		_alert.position = Vector2(480.0 + _side.wide() / 2.0 - _alert.size.x / 2.0, TOP + 6 if y < _cam.position.y else 540.0 - BOTTOM - 34)
 
 
 func _close_menu() -> void:
@@ -2028,7 +2062,7 @@ func _refresh_menu() -> void:
 		var r: Rect2 = _picked["rect"]
 		var at := (Vector2(r.get_center().x, r.position.y) - _cam.position) * _cam.zoom + Vector2(480, 270)
 		at -= Vector2(_menu.size.x / 2.0, _menu.size.y + 6.0)
-		_menu.position = at.clamp(Vector2(4, TOP + 4), Vector2(956, 540 - BOTTOM - 4) - _menu.size).round()
+		_menu.position = at.clamp(Vector2(_side.wide() + 4, TOP + 4), Vector2(956, 540 - BOTTOM - 4) - _menu.size).round()
 
 
 func _draw_menu(kind: String, i: int) -> void:
@@ -2230,7 +2264,7 @@ func _play_bot(delta: float) -> void:
 
 
 func _bot_place() -> String:
-	if int(stock["food"]) < 8:
+	if int(stock["food"]) < 7 or int(stock["water"]) < 4:
 		return "store"
 	if car_stage == 0 and int(stock["tire"]) == 0 and day >= 3:
 		return "junk"
