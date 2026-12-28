@@ -6,9 +6,6 @@ import colorsys, os, sys
 import numpy as np
 from PIL import Image
 
-RAW, ART = sys.argv[1], sys.argv[2]
-
-
 def tone(a):
     """Every opaque colour once: olive and denim get greyer and darker, the rest stays."""
     for c in {tuple(int(v) for v in p) for p in a[a[..., 3] > 0][:, :3]}:
@@ -30,11 +27,13 @@ def put(src, dst, toned):
     Image.fromarray(tone(a) if toned else a).save(os.path.join(ART, dst))
 
 
-for n in ['walk_front', 'walk_back', 'walk_right', 'idle_front', 'idle_back', 'idle_right']:
-    put(f'hero_astra_v2/{n}.png', f'characters/hero/hero_{n}.png', True)
-put('hero_astra_v2/hammer_right.png', 'characters/hero/hero_hammer_right.png', True)
-put('workbench_astra/smooth/hammer_back.png', 'characters/hero/hero_hammer_back.png', True)
-put('workbench_astra/smooth/sparks_back.png', 'characters/hero/hero_hammer_back_sparks.png', False)
-for n in ['workbench', 'workbench_building', 'workbench_broken', 'workbench_emissive']:
-    put(f'workbench_astra/{n}.png', f'facilities/workbench/{n}.png', False)
-print('done')
+if __name__ == '__main__':
+    RAW, ART = sys.argv[1], sys.argv[2]
+    for n in ['walk_front', 'walk_back', 'walk_right', 'idle_front', 'idle_back', 'idle_right']:
+        put(f'hero_astra_v2/{n}.png', f'characters/hero/hero_{n}.png', True)
+    put('hero_astra_v2/hammer_right.png', 'characters/hero/hero_hammer_right.png', True)
+    put('workbench_astra/smooth/hammer_back.png', 'characters/hero/hero_hammer_back.png', True)
+    put('workbench_astra/smooth/sparks_back.png', 'characters/hero/hero_hammer_back_sparks.png', False)
+    for n in ['workbench', 'workbench_building', 'workbench_broken', 'workbench_emissive']:
+        put(f'workbench_astra/{n}.png', f'facilities/workbench/{n}.png', False)
+    print('done')

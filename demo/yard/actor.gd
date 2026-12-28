@@ -5,7 +5,8 @@ extends Node2D
 ## Weapons are separate pictures laid on the hands (hands.json: grip and angle for every frame).
 
 const WEAPON := "res://art/yard/weapon/weapon_"
-const LOOPS := {"hammer_back": 0.075, "hammer_right": 0.11}
+const LOOPS := {"hammer_back": 0.11, "hammer_right": 0.11, "fix_right": 0.11, "work_back": 0.16, "car_right": 0.16}
+const SPARKS := {"hammer_back": "sparks_back", "hammer_right": "sparks_right"}
 
 var who := ""
 var title := ""
@@ -14,7 +15,8 @@ var max_hp := 60.0
 var speed := 92.0
 var path: Array[Vector2] = []
 var face := "front"          # what to look at when standing: front, back, right, left
-var hammer := ""             # "", "back" or "right" while working
+var hammer := ""             # the action to loop while working ("" = not working)
+var running := false
 var lift := 0.0              # how high above the ground (on a tower)
 var down := false
 var cool := 0.0
@@ -28,6 +30,7 @@ var _sheets: Dictionary = {}
 var _hands: Dictionary = {}
 var _sprite := Sprite2D.new()
 var _held: Sprite2D
+var _spark := Sprite2D.new()
 var _anim := randf() * 2.0
 var _dir := Vector2.DOWN
 var _act := ""               # a one-off action being played
@@ -40,6 +43,7 @@ func setup(p_who: String, base: String, at: Vector2) -> void:
 	who = p_who
 	position = at
 	for a: String in ["walk_front", "walk_back", "walk_right", "idle_front", "idle_back", "idle_right", "hammer_back", "hammer_right",
+			"sparks_back", "sparks_right", "fix_right", "work_back", "car_right", "run_front", "run_back", "run_right",
 			"swing_front", "swing_right", "thrust_front", "shoot_front", "throw_front", "hurt_front", "down",
 			"pound_back", "pull_back", "attack_right", "hurt_back", "hurt_right", "fall"]:
 		if ResourceLoader.exists(base + a + ".png"):
@@ -50,6 +54,13 @@ func setup(p_who: String, base: String, at: Vector2) -> void:
 	_sprite.region_enabled = true
 	_sprite.offset = Vector2(-48, -88)
 	add_child(_sprite)
+	_spark.centered = false
+	_spark.region_enabled = true
+	_spark.offset = _sprite.offset
+	var glow := CanvasItemMaterial.new()
+	glow.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
+	_spark.material = glow
+	add_child(_spark)
 	_show()
 
 
@@ -113,17 +124,25 @@ func _show() -> void:
 			flip = _dir.x < 0.0
 		else:
 			a = "walk_front" if _dir.y > 0.0 else "walk_back"
-		f = int(_anim * speed / 75.0 * _frames(a)) % _frames(a)      # one full stride every 75 px
+		var stride := 75.0                   # pixels covered by one full stride
+		if running and _sheets.has(a.replace("walk", "run")):
+			a = a.replace("walk", "run")
+			stride = 104.0
+		f = int(_anim * speed / stride * _frames(a)) % _frames(a)
 	elif _act != "":
 		a = _act
 		f = mini(_frames(a) - 1, int(_act_t / _act_len * _frames(a)))
 	elif hammer != "":
-		a = "hammer_" + hammer
+		a = hammer
 		flip = false
 		f = int(_anim / float(LOOPS[a])) % _frames(a)
 	elif not _sheets.has(a):
 		a = a.replace("idle", "walk")        # the infected have no idle: they sway on the spot
 		f = int(_frames(a) * 0.3) + int(_anim / 0.6) % 2
+	_spark.visible = a == hammer and SPARKS.has(a) and _sheets.has(SPARKS[a])
+	if _spark.visible:
+		_spark.texture = _sheets[SPARKS[a]]
+		_spark.region_rect = Rect2(f * 96, 0, 96, 96)
 	_sprite.texture = _sheets[a]
 	_sprite.region_rect = Rect2(f * 96, 0, 96, 96)
 	_sprite.flip_h = flip

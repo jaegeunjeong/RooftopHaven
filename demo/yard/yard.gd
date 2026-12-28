@@ -8,7 +8,7 @@ extends Node2D
 const ART := "res://art/yard/"
 const PEOPLE := "res://art/characters/"
 const LEVELS: Array[String] = ["old", "wood", "plate", "wire"]
-const HERO := "res://art/characters/hero/hero_"
+const HERO := "res://art/characters/hero/"
 const HOUR := 20.0                       # real seconds per game hour
 const START := 13.0
 const DUSK := 20.0
@@ -551,6 +551,8 @@ func _task_name(t: Dictionary) -> String:
 
 func _work(delta: float) -> void:
 	hero.hammer = ""
+	hero.running = not foes.is_empty()          # in a raid there is no time to stroll
+	hero.speed = 132.0 if hero.running else 92.0
 	if hero.down:
 		return
 	if tasks.is_empty():
@@ -564,13 +566,13 @@ func _work(delta: float) -> void:
 	var t := tasks[0]
 	var i := int(t["i"])
 	var at := BENCH
-	var way := "back"
+	var way := "hammer_back"
 	if t["kind"] == "tower":
 		at = TOWERS[i] + Vector2(-52, 4)
-		way = "right"
+		way = "hammer_right"
 	elif t["kind"] != "make":
 		at = slots[i].work_at()
-		way = "right"
+		way = "hammer_right" if t["kind"] == "trap" else "fix_right"
 	if hero.position.distance_to(at) > 2.0:
 		if hero.path.is_empty() or hero.path[-1] != at:
 			_walk(hero, at)
