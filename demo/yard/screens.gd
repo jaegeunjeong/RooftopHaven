@@ -1,0 +1,256 @@
+class_name YardScreens
+extends CanvasLayer
+## The windows that stop time in the yard trial: the city map, the radio, the return of a team,
+## and the morning. With a bot playing they answer themselves.
+
+const PEOPLE := "res://art/characters/"
+const PLACES := "res://art/places/"
+const GOLD := Color(0.98, 0.88, 0.62)
+const SOFT := Color(0.72, 0.69, 0.62)
+const RED := Color(1.0, 0.5, 0.4)
+const GARAGE := Vector2(310, 236)
+
+var yard: Yard
+var open := false
+var _root: Control
+var _free := false               # Esc closes it: nothing to answer
+var _pick := "store"
+var _team: Array[YardActor] = []
+var _auto := -1.0                # a bot presses the first choice after this many seconds
+var _auto_do := Callable()
+
+
+func _process(delta: float) -> void:
+	if _auto > 0.0:
+		_auto -= delta
+		if _auto <= 0.0 and _auto_do.is_valid():
+			_auto_do.call()
+
+
+func _start() -> Control:
+	_free = false
+	if _root:
+		_root.queue_free()
+	if not open:
+		open = true
+		yard.halt(true)
+	_root = Control.new()
+	_root.size = Vector2(960, 540)
+	add_child(_root)
+	var shade := ColorRect.new()
+	shade.color = Color(0.02, 0.02, 0.03, 0.72)
+	shade.size = Vector2(960, 540)
+	_root.add_child(shade)
+	return _root
+
+
+func can_leave() -> bool:
+	return _free
+
+
+func close() -> void:
+	if _root:
+		_root.queue_free()
+		_root = null
+	_auto = -1.0
+	if open:
+		open = false
+		yard.halt(false)
+
+
+func _by_itself(what: Callable, secs: float) -> void:
+	_auto = -1.0
+	if yard.bot_playing():
+		_auto = secs if DisplayServer.get_name() != "headless" else 0.01
+		_auto_do = what
+
+
+func _box(at: Vector2, size: Vector2) -> VBoxContainer:
+	var p := yard._panel(Color(0.10, 0.095, 0.095, 0.98), Color(0.62, 0.50, 0.32))
+	p.position = at
+	p.custom_minimum_size = size
+	_root.add_child(p)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 6)
+	p.add_child(v)
+	return v
+
+
+func _text(v: Container, s: String, size: int = 13, col: Color = Color(0.92, 0.90, 0.85), wide: float = 0.0) -> Label:
+	var l := yard._label(s, size, col)
+	if wide > 0.0:
+		l.text = _whole(s)
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.custom_minimum_size.x = wide
+	v.add_child(l)
+	return l
+
+
+## Korean breaks between any two letters; glue the words so lines end at spaces.
+func _whole(s: String) -> String:
+	var out := ""
+	for i in s.length():
+		out += s[i]
+		if i + 1 < s.length() and s[i] != " " and s[i + 1] != " ":
+			out += "\u2060"
+	return out
+
+
+func _picture(parent: Node, tex: Texture2D, crop: Rect2 = Rect2(), scale: float = 1.0) -> TextureRect:
+	var t := TextureRect.new()
+	var use := tex
+	if crop.size.x > 0.0:
+		var a := AtlasTexture.new()
+		a.atlas = tex
+		a.region = crop
+		use = a
+	t.texture = use
+	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	t.custom_minimum_size = use.get_size() * scale
+	t.size = t.custom_minimum_size
+	t.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(t)
+	return t
+
+
+# ------------------------------------------------------------------ the city map
+
+func city(pick: String = "") -> void:
+	if pick != "":
+		_pick = pick
+	if not open:
+		_team.clear()
+	_start()
+	_free = true
+	var left := Vector2(12, 92)
+	var head := yard._label("%d일째 %s · 어디로 보낼까?" % [yard.day, yard.clock_text(yard.hour)], 17, GOLD)
+	head.position = Vector2(14, 58)
+	_root.add_child(head)
+	var map := _picture(_root, load(PLACES + "city_map.png"))
+	map.position = left
+	for t in yard.trips:                     # teams already out there
+		var to: Vector2 = Yard.PLACES[t["place"]]["map"]
+		var k := clampf((yard.hour - float(t["left_at"])) / maxf(0.1, float(t["back"]) - float(t["left_at"])), 0.0, 1.0)
+		var line := Line2D.new()
+		line.points = PackedVector2Array([left + GARAGE, left + to])
+		line.width = 2.0
+		line.default_color = Color(0.55, 0.16, 0.10, 0.8)
+		_root.add_child(line)
+		var m := _picture(_root, load(PLACES + "marker_backpack.png"))
+		m.position = (left + GARAGE.lerp(to, 1.0 - absf(k * 2.0 - 1.0)) - Vector2(12, 12)).round()
+	for id: String in Yard.PLACES:
+		var pl: Dictionary = Yard.PLACES[id]
+		var b := yard._button("%s\n%d시간" % [pl["name"], int(pl["hours"])], func() -> void: city(id), 12)
+		b.icon = load(PLACES + "marker_%s.png" % pl["icon"])
+		b.toggle_mode = true
+		b.set_pressed_no_signal(id == _pick)
+		_root.add_child(b)
+		b.reset_size()
+		b.position = (left + (pl["map"] as Vector2) - b.size / 2.0).round()
+	var pl: Dictionary = Yard.PLACES[_pick]
+	var v := _box(Vector2(660, 34), Vector2(290, 0))
+	_text(v, String(pl["name"]), 17, GOLD)
+	_picture(v, load(PLACES + "place_%s.png" % pl["icon"]), Rect2(24, 34, 272, 128))
+	_text(v, String(pl["info"]), 12, SOFT, 272)
+	_text(v, "위험: %s%s" % [["낮음", "보통", "높음"][int(pl["danger"])], " · 한 번 털어서 적게 남음" if int(yard.visits.get(_pick, 0)) > 0 else ""], 12,
+			RED if int(pl["danger"]) == 2 else SOFT)
+	_text(v, "누구를 보낼까?", 13, GOLD)
+	for i in range(1, yard.people.size()):
+		var a := yard.people[i]
+		var why := yard.cannot_go(a)
+		var b := yard._button("%s · %s · %s" % [a.title, Yard.WEAPONS[a.weapon]["name"], why if why != "" else yard.shape(a)], func() -> void:
+			if _team.has(a):
+				_team.erase(a)
+			else:
+				_team.append(a)
+			city())
+		b.toggle_mode = true
+		b.disabled = why != ""
+		b.set_pressed_no_signal(_team.has(a))
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.text = ("■ " if _team.has(a) else "□ ") + b.text
+		v.add_child(b)
+	var back := yard.hour + float(pl["hours"])
+	var late := back > Yard.DUSK
+	_text(v, "돌아오는 때: %s쯤%s" % [yard.clock_text(back), " (해가 진 뒤!)" if late else ""], 12, RED if late else SOFT)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	v.add_child(row)
+	var go := yard._button("보내기", func() -> void:
+		var who := _team.duplicate()
+		close()
+		yard.send(_pick, who), 14)
+	go.disabled = _team.is_empty() or yard.hour > Yard.LAST_LEAVE
+	row.add_child(go)
+	row.add_child(yard._button("닫기", close, 14))
+	if yard.hour > Yard.LAST_LEAVE:
+		_text(v, "오늘은 늦었다. 내일 아침에 보내자.", 12, RED)
+
+
+# ------------------------------------------------------------------ the radio
+
+func radio(t: Dictionary, ev: Dictionary) -> void:
+	_start()
+	var a: YardActor = t["who"][0]
+	var pl: Dictionary = Yard.PLACES[t["place"]]
+	var v := _box(Vector2(310, 58), Vector2(340, 0))
+	_text(v, "무전 · %s의 %s" % [pl["name"], a.title], 15, GOLD)
+	_picture(v, load(PLACES + "place_%s.png" % pl["icon"]))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	v.add_child(row)
+	_picture(row, load(PEOPLE + a.who + "/idle_front.png"), Rect2(28, 5, 40, 36), 2.0)
+	_text(row, "“%s”" % ev["text"], 14, Color(0.95, 0.93, 0.88), 232)
+	for k in 2:
+		v.add_child(yard._button(String(ev["pick"][k]), _answer.bind(t, ev, k), 14))
+	_by_itself(func() -> void: _answer(t, ev, yard.bot_choice()), 3.5)
+
+
+func _answer(t: Dictionary, ev: Dictionary, k: int) -> void:
+	var said := yard.answer(t, ev, k)
+	_start()
+	var v := _box(Vector2(310, 190), Vector2(340, 0))
+	_text(v, "무전 · " + (t["who"][0] as YardActor).title, 15, GOLD)
+	_text(v, "“%s”" % said, 14, Color(0.95, 0.93, 0.88), 320)
+	v.add_child(yard._button("알겠다", close, 14))
+	_by_itself(close, 2.0)
+
+
+# ------------------------------------------------------------------ back home, and the morning
+
+func returned(t: Dictionary, loot: Dictionary, notes: Array[String]) -> void:
+	_start()
+	var v := _box(Vector2(310, 84), Vector2(340, 0))
+	var names := PackedStringArray()
+	for a: YardActor in t["who"]:
+		names.append(a.title)
+	_text(v, "%s, %s에서 돌아왔다" % [", ".join(names), Yard.PLACES[t["place"]]["name"]], 16, GOLD)
+	_picture(v, load(PLACES + "place_%s.png" % Yard.PLACES[t["place"]]["icon"]), Rect2(0, 40, 320, 90))
+	var g := GridContainer.new()
+	g.columns = 4
+	g.add_theme_constant_override("h_separation", 14)
+	v.add_child(g)
+	for k: String in loot:
+		var row := HBoxContainer.new()
+		_picture(row, load(yard.icon_of(k)))
+		_text(row, "%s\n+%d" % [Yard.NAMES[k], int(loot[k])], 12)
+		g.add_child(row)
+	for n in notes:
+		_text(v, n, 12, SOFT, 320)
+	v.add_child(yard._button("창고에 넣기", close, 14))
+	_by_itself(close, 3.0)
+
+
+func morning(title: String, lines: Array[String], button: String, then: Callable = Callable()) -> void:
+	_start()
+	var v := _box(Vector2(270, 130), Vector2(420, 0))
+	_text(v, title, 20, GOLD)
+	for l in lines:
+		_text(v, l, 14, Color(0.92, 0.90, 0.85), 400)
+	var done := func() -> void:
+		close()
+		if then.is_valid():
+			then.call()
+	v.add_child(yard._button(button, done, 14))
+	_by_itself(done, 3.0)

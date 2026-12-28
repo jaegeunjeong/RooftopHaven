@@ -22,6 +22,12 @@ var down := false
 var cool := 0.0
 var guard := false           # crew: only people on guard fight
 var weapon := ""
+var tired := 0.0             # 0 rested, 1 worn out
+var trip := false            # on an expedition, from the moment they set out
+var away := false            # out of sight
+var asleep := false          # lying in bed
+var heal_at := 0.0           # hurt in bed until this hour
+var old_post := -1           # where to go back on guard after a trip
 var post := -1               # crew: the piece they were given, or 100 + tower index
 var at_slot := -1            # crew: the piece they are covering right now
 var nailed := false          # infected: already stepped on the nails
@@ -44,7 +50,7 @@ func setup(p_who: String, base: String, at: Vector2) -> void:
 	position = at
 	for a: String in ["walk_front", "walk_back", "walk_right", "idle_front", "idle_back", "idle_right", "hammer_back", "hammer_right",
 			"sparks_back", "sparks_right", "fix_right", "work_back", "car_right", "run_front", "run_back", "run_right",
-			"swing_front", "swing_right", "thrust_front", "shoot_front", "throw_front", "hurt_front", "down",
+			"swing_front", "swing_right", "thrust_front", "shoot_front", "throw_front", "hurt_front", "down", "sleep",
 			"pound_back", "pull_back", "attack_right", "hurt_back", "hurt_right", "fall"]:
 		if ResourceLoader.exists(base + a + ".png"):
 			_sheets[a] = load(base + a + ".png")
@@ -115,7 +121,11 @@ func _show() -> void:
 	var a := "idle_" + ("right" if face == "left" else face)
 	var f := int(_anim / 0.8) % 2
 	var flip := face == "left"
-	if down:
+	if asleep and not moving():
+		a = "sleep"
+		f = int(_anim / 1.6) % _frames(a)
+		flip = false
+	elif down:
 		a = "down" if _sheets.has("down") else "idle_front"
 		f = 0
 	elif moving():
@@ -156,7 +166,7 @@ func _show() -> void:
 func _hold(a: String, f: int, flip: bool) -> void:
 	if _held == null:
 		return
-	_held.visible = guard and not down and _hands.has(a) and not a.ends_with("back") and a != "throw_front"
+	_held.visible = (guard or trip) and not down and _hands.has(a) and not a.ends_with("back") and a != "throw_front"
 	if not _held.visible:
 		return
 	var hand: Dictionary = _hands[a][f]["right"]
@@ -176,7 +186,7 @@ func _hold(a: String, f: int, flip: bool) -> void:
 
 
 func _draw() -> void:
-	if lift < 4.0:
+	if lift < 4.0 and not (asleep and not moving()):
 		draw_rect(Rect2(-24, -4, 48, 9), Color(0, 0, 0, 0.18))
 		draw_rect(Rect2(-17, -2, 34, 5), Color(0, 0, 0, 0.16))
 
