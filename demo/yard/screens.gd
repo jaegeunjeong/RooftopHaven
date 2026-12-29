@@ -255,7 +255,7 @@ func guest(who: String) -> void:
 
 # ------------------------------------------------------------------ back home, and the morning
 
-func returned(t: Dictionary, loot: Dictionary, notes: Array[String]) -> void:
+func returned(t: Dictionary, loot: Dictionary, notes: Array[String], plan: String = "") -> void:
 	_start()
 	var v := _box(Vector2(310, 84), Vector2(340, 0))
 	var names := PackedStringArray()
@@ -272,6 +272,20 @@ func returned(t: Dictionary, loot: Dictionary, notes: Array[String]) -> void:
 		_picture(row, load(yard.icon_of(k)))
 		_text(row, "%s\n+%d" % [Yard.NAMES[k], int(loot[k])], 12)
 		g.add_child(row)
+	if plan != "":                               # a blueprint: pale lines on blue paper
+		var paper := PanelContainer.new()
+		var st := StyleBoxFlat.new()
+		st.bg_color = Color(0.13, 0.24, 0.38)
+		st.border_color = Color(0.55, 0.72, 0.88)
+		st.set_border_width_all(1)
+		st.set_content_margin_all(6)
+		paper.add_theme_stylebox_override("panel", st)
+		v.add_child(paper)
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		paper.add_child(row)
+		_picture(row, load("res://art/items/%s.png" % Yard.PLANS[plan]["icon"])).modulate = Color(0.75, 0.9, 1.0)
+		_text(row, "설계도: %s\n%s" % [Yard.PLANS[plan]["name"], Yard.PLANS[plan]["info"]], 12, Color(0.86, 0.94, 1.0), 264)
 	for n in notes:
 		_text(v, n, 12, SOFT, 320)
 	v.add_child(yard._button("창고에 넣기", close, 14))

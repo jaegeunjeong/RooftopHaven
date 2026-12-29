@@ -16,7 +16,7 @@ const HOUR_DAY := 14.0
 const HOUR_RAID := 20.0
 const HOUR_BUSY := 8.0
 const HOUR_QUIET := 3.5
-const DAYS := 5
+const DAYS := 7
 const START := 7.0
 const DUSK := 20.0
 const DAWN := 29.0                       # 05:00: the infected leave
@@ -41,13 +41,30 @@ const FIX_HP := 45.0
 const BOLTS := 8
 ## Made at the bench.
 const CRAFT: Array[Dictionary] = [
-	{"id": "bolts", "name": "볼트 8개", "cost": {"scrap": 1}, "secs": 4.0, "info": "석궁에 쓴다"},
-	{"id": "fire", "name": "화염병 2개", "cost": {"cloth": 1, "fuel": 1}, "secs": 5.0, "info": "밤에 길바닥에 던진다"},
-	{"id": "pipe", "name": "쇠파이프", "cost": {"scrap": 2}, "secs": 5.0, "info": "단단한 근접 무기"},
-	{"id": "spear", "name": "긴 창", "cost": {"wood": 1, "scrap": 1}, "secs": 6.0, "info": "울타리 너머로 찌른다. 덜 다친다"},
-	{"id": "crossbow", "name": "석궁", "cost": {"wood": 2, "scrap": 2, "rope": 1}, "secs": 9.0, "info": "멀리서 쏜다. 볼트가 든다"},
-	{"id": "cans", "name": "깡통 경보기", "cost": {"scrap": 1, "rope": 1}, "secs": 5.0, "info": "언제 어느 쪽으로 몇 명이 오는지 안다"},
+	{"id": "bolts", "at": "bench", "plan": "crossbow", "name": "볼트 8개", "cost": {"scrap": 1}, "secs": 4.0, "info": "석궁에 쓴다"},
+	{"id": "fire", "at": "bench", "name": "화염병 2개", "cost": {"cloth": 1, "fuel": 1}, "secs": 5.0, "info": "밤에 길바닥에 던진다"},
+	{"id": "pipe", "at": "bench", "name": "쇠파이프", "cost": {"scrap": 2}, "secs": 5.0, "info": "단단한 근접 무기"},
+	{"id": "spear", "at": "bench", "name": "긴 창", "cost": {"wood": 1, "scrap": 1}, "secs": 6.0, "info": "울타리 너머로 찌른다. 덜 다친다"},
+	{"id": "crossbow", "at": "bench2", "plan": "crossbow", "name": "석궁과 볼트 8개", "cost": {"wood": 2, "scrap": 2, "rope": 1}, "secs": 9.0, "info": "멀리서 쏜다. 볼트가 든다"},
+	{"id": "cans", "at": "bench", "once": true, "name": "깡통 경보기", "cost": {"scrap": 1, "rope": 1}, "secs": 5.0, "info": "언제 어느 쪽으로 몇 명이 오는지 안다"},
+	{"id": "armor", "at": "bench2", "plan": "armor", "name": "누빈 작업복", "cost": {"cloth": 3, "rope": 1}, "secs": 9.0, "info": "입은 사람은 35% 덜 다친다"},
+	{"id": "steel", "at": "bench2", "plan": "steel", "once": true, "name": "강철 망치", "cost": {"scrap": 4, "parts": 1}, "secs": 10.0, "info": "기술자의 공격력 12 → 20"},
+	{"id": "tips", "at": "bench2", "plan": "tips", "once": true, "name": "쇠촉 틀", "cost": {"scrap": 3, "parts": 1}, "secs": 9.0, "info": "볼트의 공격력 17 → 24"},
+	{"id": "edge", "at": "bench2", "plan": "edge", "once": true, "name": "숫돌 바퀴", "cost": {"scrap": 3, "wood": 1}, "secs": 9.0, "info": "동료의 근접 무기가 25% 강해진다"},
+	{"id": "filter", "at": "bench2", "plan": "filter", "once": true, "name": "정수 필터", "cost": {"cloth": 1, "parts": 1}, "secs": 8.0, "info": "빗물통마다 물 +2"},
 ]
+## Blueprints: found on expeditions, in any order. Each opens something new.
+const PLANS := {
+	"crossbow": {"name": "석궁", "icon": "crossbow", "info": "기계 작업대에서 석궁을, 작업대에서 볼트를 만들 수 있다"},
+	"armor": {"name": "누빈 작업복", "icon": "padded_workwear", "info": "기계 작업대에서 몸을 지키는 옷을 만들 수 있다"},
+	"steel": {"name": "강철 망치", "icon": "hammer", "info": "기계 작업대에서 기술자의 망치를 강화할 수 있다"},
+	"tips": {"name": "쇠촉 틀", "icon": "bolts", "info": "기계 작업대에서 볼트를 더 아프게 만들 수 있다"},
+	"edge": {"name": "숫돌 바퀴", "icon": "hatchet", "info": "기계 작업대에서 동료의 무기 날을 세울 수 있다"},
+	"filter": {"name": "정수 필터", "icon": "water_filter", "info": "기계 작업대에서 빗물통을 강화할 수 있다"},
+	"wire": {"name": "철조망 울타리", "icon": "spike_trap", "info": "철판 울타리에 철조망을 두를 수 있다"},
+	"lure": {"name": "라디오 미끼", "icon": "radio_lure", "info": "울타리에 감염체를 꾀는 라디오를 달 수 있다"},
+}
+const PLAN_LUCK := {"store": 0.35, "mall": 0.5, "hardware": 0.6, "gas": 0.5, "junk": 0.8}
 ## Set up at one piece of the fence.
 const TRAPS := {
 	"nails": {"name": "못 판자 깔기", "cost": {"wood": 1, "scrap": 1}, "secs": 5.0, "uses": 10},
@@ -110,16 +127,16 @@ const CALLS: Array[Dictionary] = [
 	{"id": "herd", "text": "길 건너에 감염체 무리가 있어. 어디로 가는지 지켜볼까?", "pick": ["한 시간만 지켜봐", "들키기 전에 피해"]},
 ]
 
-const TOWERS: Array[Vector2] = [Vector2(180, 568), Vector2(540, 568), Vector2(780, 568)]
+const TOWER_Y := 568.0
+const NOWHERE := Vector2(-999, -999)
+const TOWER_HP := 70.0
 const LIFT := 72.0
-const BENCH := Vector2(172, 184)
 ## Where feet cannot go: walls, furniture, the truck, the fence. Feet areas, not whole pictures.
 const CELL := 10
 const SOLID: Array[Rect2] = [
-	Rect2(0, 0, 722, 200), Rect2(0, 200, 14, 184), Rect2(702, 0, 32, 384),                 # garage walls and the back row
-	Rect2(0, 340, 272, 44), Rect2(434, 340, 288, 44), Rect2(14, 294, 250, 46), Rect2(440, 294, 250, 46),   # front wall, beds
+	Rect2(0, 0, 722, 168), Rect2(0, 168, 14, 216), Rect2(702, 0, 32, 384),                 # garage walls
+	Rect2(0, 340, 272, 44), Rect2(434, 340, 288, 44),                                    # front wall
 	Rect2(734, 0, 226, 278), Rect2(950, 278, 10, 420), Rect2(0, 384, 10, 316),               # truck, outer walls
-	Rect2(8, 442, 76, 40), Rect2(82, 416, 124, 40), Rect2(82, 486, 124, 40), Rect2(646, 502, 48, 26),      # barrel, gardens, mast
 	Rect2(0, 592, 960, 108),                                                             # fence and road
 ]
 const DAY := Color(1.0, 0.97, 0.90)
@@ -176,11 +193,22 @@ class Slot extends RefCounted:
 var slots: Array[Slot] = []
 var towers: Array[bool] = [false, false, false]
 var tower_men: Array[YardActor] = [null, null, null]
+var tower_at: Array[Vector2] = [NOWHERE, NOWHERE, NOWHERE]     # where the player marked one out
+var tower_hp: Array[float] = [0.0, 0.0, 0.0]
+var _tower_bits: Array[Array] = [[], [], []]                   # its lamp
+var facs: Array[YardFacility] = []
+var plans: Array[String] = []            # blueprints in hand
+var made: Array[String] = []             # one-off upgrades already built
+var armors := 0                          # padded suits nobody wears yet
+var placing := ""                        # what the player is choosing a place for
+var _start_at := {}                      # begin this job as soon as the hero gets there
+var _begged := false
+var _build_button: Button
 var people: Array[YardActor] = []
 var foes: Array[YardActor] = []
 var shots: Array[Dictionary] = []
 var chips: Array[Dictionary] = []
-var stock := {"food": 8, "water": 6, "wood": 18, "scrap": 10, "cloth": 2, "rope": 2, "fuel": 1, "parts": 0, "bolts": 8, "fire": 0, "tire": 0, "battery": 0}
+var stock := {"food": 8, "water": 8, "wood": 20, "scrap": 10, "cloth": 3, "rope": 2, "fuel": 1, "parts": 0, "bolts": 0, "fire": 0, "tire": 0, "battery": 0}
 var day := 1
 var trips: Array[Dictionary] = []        # {"place", "who", "state", "left_at", "back", "call_at", "call", "more", "notes"}
 var visits := {}                         # place -> times emptied
@@ -194,6 +222,7 @@ var _nagged := false
 var _left_dawn := false
 var _night_kills := 0
 var _night_broken := 0
+var _smashed := 0                        # equipment broken last night
 var _car_art: Sprite2D
 var _car_glow: Sprite2D
 var _was_speed := 1.0
@@ -290,10 +319,10 @@ func _ready() -> void:
 	_furnish()
 	_sort.y_sort_enabled = true
 	add_child(_sort)
-	# quiet, one raid, one more on the third or fourth night, and two on the last
+	# quiet nights and raids take turns; two raids on the last night
 	var mid := _rng.randi() % 2
-	raids = [[], [Vector2(_rng.randf_range(21.5, 23.0), 7)], [], [], [Vector2(21.5, 9), Vector2(25.5, 12)]]
-	raids[2 + mid] = [Vector2(_rng.randf_range(21.5, 24.5), 10 + mid)]
+	raids = [[], [Vector2(_rng.randf_range(21.5, 23.0), 6)], [], [Vector2(_rng.randf_range(21.5, 24.0), 7)], [], [], [Vector2(21.5, 10), Vector2(25.5, 13)]]
+	raids[4 + mid] = [Vector2(_rng.randf_range(21.5, 24.5), 10)]
 	_plan_night()
 	for i in 8:
 		var s := Slot.new()
@@ -304,12 +333,12 @@ func _ready() -> void:
 		_sort.add_child(s.sprite)
 		slots.append(s)
 		_dress(s)
-	for i in TOWERS.size():
+	for i in tower_at.size():
 		var t := Sprite2D.new()
 		t.texture = load(ART + "defense/tower_building.png")
 		t.centered = false
 		t.offset = Vector2(-48, -136)
-		t.position = TOWERS[i] - Vector2(0, 2)
+		t.position = tower_at[i] - Vector2(0, 2)
 		t.modulate.a = 0.0
 		_sort.add_child(t)
 		_tower_art.append(t)
@@ -317,7 +346,7 @@ func _ready() -> void:
 		r.texture = load(ART + "defense/tower_front.png")
 		r.centered = false
 		r.offset = Vector2(-48, -138)
-		r.position = TOWERS[i] + Vector2(0, 2)
+		r.position = tower_at[i] + Vector2(0, 2)
 		r.visible = false
 		_sort.add_child(r)
 		_rails.append(r)
@@ -342,6 +371,8 @@ func _ready() -> void:
 			[Vector2(200, 570), 0.35, 130.0], [Vector2(640, 570), 0.35, 130.0], [Vector2(790, 570), 0.35, 130.0],
 			[Vector2(225, 105), 0.9, 130.0], [Vector2(458, 158), 1.0, 170.0], [Vector2(934, 212), 0.5, 80.0]]:
 		_lamp(l[0], l[1], l[2])
+	_lamps[7].set_meta("fac", 0)                # the bench lamp and the stove only shine when they work
+	_lamps[8].set_meta("fac", 2)
 	add_child(_cam)
 	_cam.position = Vector2(400, 200)
 	_cam.zoom = Vector2(_zoom, _zoom)
@@ -362,7 +393,7 @@ func _ready() -> void:
 	screens.morning.call_deferred("첫째 날 아침", ["버려진 정비소에 고장 난 트럭이 한 대 있다. 고치면 이 도시를 떠날 수 있다.",
 			"여기까지 살아서 온 사람은 나와 %s, 둘뿐이다. 다른 생존자가 있다면 함께하고 싶다." % people[1].title,
 			"낮에는 동료를 보내 재료를 구하고, 나는 만들고 짓는다. 해가 지면 울타리를 지킨다.",
-			"이 근처는 매일 습격당하지는 않는다. 닷새를 버티면서 트럭을 고치자."] as Array[String], "어디로 보낼지 보기", func() -> void:
+			"작업대도 화로도 침대도 모두 부서져 있다. 고치고, 빗물통과 텃밭도 놓자. 이레를 버티면서 트럭을 고치자."] as Array[String], "어디로 보낼지 보기", func() -> void:
 		if _bot == "":
 			screens.city())
 
@@ -430,6 +461,7 @@ func _plan_night() -> void:
 	_left_dawn = false
 	_night_kills = kills
 	_night_broken = 0
+	_smashed = 0
 	_sides.clear()
 	for k in _raid.size():
 		_sides.append([200.0, 480.0, 760.0][_rng.randi() % 3])
@@ -451,6 +483,13 @@ func _omens() -> void:
 	var coming := not _raid.is_empty()
 	if _rng.randf() < 0.2 and day < DAYS:         # the birds are not always right
 		coming = not coming
+	if fac("comms"):
+		if _raid.is_empty():
+			_say("통신탑: 주변에 움직임이 없다. 오늘 밤은 조용하다.", 8.0)
+		else:
+			_known = true
+			_say("통신탑: 무리가 온다. %s, %s에 %d마리.%s" % [clock_text(_raid[0].x), _side_name(0), int(_raid[0].y), " 그 뒤에 또 온다." if _raid.size() > 1 else ""], 9.0)
+		return
 	if day == DAYS:
 		_say("온 도시가 술렁인다. 오늘 밤은 크게 온다.", 8.0)
 	else:
@@ -482,25 +521,33 @@ func _next_day() -> void:
 			t[k] = float(t[k]) - 24.0
 	var lines: Array[String] = []
 	if not _raid.is_empty():
-		lines.append("밤새 감염체 %d마리를 막아 냈다.%s" % [kills - _night_kills, " 울타리 %d칸이 무너졌다." % _night_broken if _night_broken > 0 else ""])
+		lines.append("밤새 감염체 %d마리를 막아 냈다.%s" % [kills - _night_kills, (" 울타리 %d칸이 무너졌다." % _night_broken if _night_broken > 0 else "") + (" 시설 %d개가 부서졌다." % _smashed if _smashed > 0 else "")])
 	else:
 		lines.append("아무 일 없는 밤이었다.")
-	stock["water"] = int(stock["water"]) + RAIN
-	lines.append("빗물통에 물이 %d통 모였다. 식량 %d, 물 %d. 하루에 %d씩 쓴다." % [RAIN, int(stock["food"]), int(stock["water"]), people.size()])
+	var rain := 0
+	var crop := 0
+	for x in facs:
+		if x.ready_now():
+			rain += RAIN + (2 if made.has("filter") else 0) if x.kind == "rain" else 0
+			crop += 2 if x.kind == "garden" and day + 1 - x.born >= 2 else 0
+		x.look(day + 1)
+	stock["water"] = int(stock["water"]) + rain
+	stock["food"] = int(stock["food"]) + crop
+	if rain + crop > 0:
+		lines.append(("빗물 %d통을 모았다. " % rain if rain > 0 else "") + ("텃밭에서 식량 %d개를 거뒀다." % crop if crop > 0 else ""))
+	lines.append("남은 식량 %d, 물 %d. 하루에 %d씩 쓴다.%s" % [int(stock["food"]), int(stock["water"]), people.size(), "" if fac("rain") else " 빗물통이 없어 물이 모이지 않는다."])
 	for a in people:
 		if a.heal_at > 0.0:
 			a.heal_at -= 24.0
 		if a.down and a != hero and a.heal_at <= 0.0:   # fell last night: a day in bed
-			a.heal_at = 30.0
+			a.heal_at = 12.0 if fac("clinic") else 30.0
 			a.position = _bed(a)
 			a.path.clear()
 			a.asleep = true
-			lines.append("%s 다쳐서 오늘 하루 누워 있어야 한다. 천으로 치료하면 오후에 일어난다." % _j(a.title, "은", "는"))
+			lines.append("%s 다쳐서 누워 있다. %s" % [_j(a.title, "은", "는"), "치료 침대 덕분에 낮이면 일어난다." if fac("clinic") else "천으로 치료하면 오후에 일어난다."])
 		elif not a.down:
-			var slept := not a.guard and not a.away
-			a.hp = minf(a.max_hp, a.hp + (34.0 if slept else 22.0))
-			a.tired = clampf(a.tired + (-0.8 if slept else (0.0 if not _raid.is_empty() else -0.3)), 0.0, 1.0)
 			a.asleep = false
+			a.care = ""
 	day += 1
 	_plan_night()
 	var goal := "트럭에 달 바퀴는 폐차장에 있다." if car_stage == 0 and int(stock["tire"]) == 0 else (
@@ -518,17 +565,85 @@ func _needs(hours: float) -> void:
 		var k := NEED * hours * (1.5 if a.trip else 1.0)
 		a.food = maxf(0.0, a.food - k)
 		a.water = maxf(0.0, a.water - k)
-		if not a.trip:
-			if a.food < 0.45 and int(stock["food"]) > 0:
-				stock["food"] = int(stock["food"]) - 1
-				a.food += MEAL
-			if a.water < 0.45 and int(stock["water"]) > 0:
-				stock["water"] = int(stock["water"]) - 1
-				a.water += MEAL
+		if a.asleep:
+			var good := _bed_of(a) != null
+			var fed := a.food > 0.15 and a.water > 0.15        # nobody mends on an empty stomach
+			a.tired = maxf(0.0, a.tired - hours * (0.085 if good else 0.045))
+			a.hp = minf(a.max_hp, a.hp + hours * ((10.0 if fac("clinic") and a.care == "rest" else 3.8) if good else 1.8)) if not a.down and fed else a.hp
+		elif not a.trip:
+			a.tired = minf(1.0, a.tired + hours * (0.035 if a.guard and is_night() else 0.008))
+			a.hp = minf(a.max_hp, a.hp + hours * 0.6) if not a.down and a.food > 0.2 and a.water > 0.2 else a.hp
 		if (a.food <= 0.0 or a.water <= 0.0) and not a.down:
 			a.hp = maxf(5.0, a.hp - 2.0 * hours)
+	if minf(hero.food, hero.water) < 0.3 and not _begged and foes.is_empty():
+		_begged = true
+		_say("%s. Q를 누르면 챙겨 먹는다." % ("배가 고프다" if hero.food < hero.water else "목이 마르다"), 7.0)
+	elif minf(hero.food, hero.water) > 0.5:
+		_begged = false
 
 
+## What someone off duty needs most right now.
+func _want_care(a: YardActor) -> String:
+	if a.water < 0.42 and int(stock["water"]) > 0:
+		return "drink"
+	if a.food < 0.42 and int(stock["food"]) > 0:
+		return "eat"
+	if a != hero and foes.is_empty() and (a.tired > 0.6 or a.hp < a.max_hp * 0.5):
+		return "rest"
+	return ""
+
+
+func _care_spot(a: YardActor) -> Vector2:
+	var x: YardFacility = null
+	match a.care:
+		"rest": return _bed(a)
+		"drink": x = fac("rain")
+		"eat": x = fac("stove")
+	if x == null:
+		x = fac("shelf")
+	return (x.stand if x else Vector2(560, 212)) + Vector2(people.find(a) * 7.0 - 14.0, 0)
+
+
+## Going to eat, drink or lie down. True while busy with it.
+func _tend(a: YardActor, delta: float) -> bool:
+	if a.care == "":
+		return false
+	var at := _care_spot(a)
+	if a.position.distance_to(at) > 4.0:
+		a.asleep = false
+		a.care_t = 0.0
+		if a.path.is_empty() or a.path[-1].distance_to(at) > 1.0:
+			a.path = _route(a.position, at)
+		return true
+	if a.moving():
+		return true
+	a.care_t += delta
+	if a.care == "rest":
+		a.asleep = true
+		if a.tired < 0.15 and a.hp > a.max_hp * 0.9:
+			a.asleep = false
+			a.care = ""
+		return a.care != ""
+	a.face = "back"
+	if a.care_t < 1.8:
+		return true
+	a.care_t = 0.0
+	var what := "food" if a.care == "eat" else "water"
+	if int(stock[what]) > 0:
+		stock[what] = int(stock[what]) - 1
+		if a.care == "eat":
+			var warm := fac("stove") != null
+			a.food = minf(1.0, a.food + (0.85 if warm else MEAL))
+			if warm:
+				a.hp = minf(a.max_hp, a.hp + 5.0)
+		else:
+			a.water = minf(1.0, a.water + MEAL)
+		bubbles.append({"at": a.position + Vector2(0, -92), "text": "후루룩" if a.care == "eat" else "꿀꺽", "left": 1.2, "loud": false})
+	a.care = ""
+	return false
+
+
+# ------------------------------------------------------------------ meeting people
 # ------------------------------------------------------------------ meeting people
 
 func _join(who: String, at: Vector2) -> YardActor:
@@ -539,7 +654,7 @@ func _join(who: String, at: Vector2) -> YardActor:
 ## Someone may come to the gate, call on the radio, or be found by today's team.
 func _plan_guest() -> void:
 	_guest = {}
-	if _pool.is_empty() or people.size() > CREW_MAX or (day > 1 and _rng.randf() > 0.7):
+	if _pool.is_empty() or people.size() > CREW_MAX or (day > 1 and _rng.randf() > (1.0 if fac("comms") else 0.75)):
 		return
 	var how: String = ["visit", "find", "signal"][_rng.randi() % (3 if day > 1 and day < DAYS else 2)]
 	_guest = {"who": _pool[_rng.randi() % _pool.size()], "how": how, "at": _rng.randf_range(9.5, 16.0), "state": "", "place": ""}
@@ -702,6 +817,8 @@ func _unpack(t: Dictionary) -> void:
 	for a: YardActor in t["who"]:
 		hands += 0.4 if a.tired > 0.6 else 0.5
 	var k := (0.35 + hands * 0.65) * float(t["mult"]) * pow(0.72, been)
+	if fac("shelf"):
+		k *= 1.15
 	var loot := {}
 	for id: String in pl["loot"]:
 		var span: Vector2i = pl["loot"][id]
@@ -729,7 +846,14 @@ func _unpack(t: Dictionary) -> void:
 			post_to(a, a.old_post)
 		if a.tired > 0.6:
 			notes.append("%s 많이 지쳤다. 오늘 밤 경비를 서면 힘을 다 못 쓴다." % _j(a.title, "은", "는"))
-	screens.returned(t, loot, notes)
+	var found := ""
+	var left := PLANS.keys().filter(func(id: String) -> bool: return not plans.has(id))
+	if not left.is_empty() and (plans.is_empty() or _rng.randf() < float(PLAN_LUCK[t["place"]])):
+		found = left[_rng.randi() % left.size()]
+		if not plans.has("crossbow") and _rng.randf() < 0.35:
+			found = "crossbow"
+		plans.append(found)
+	screens.returned(t, loot, notes, found)
 
 
 ## What the player told a team to do, and how it went.
@@ -803,28 +927,17 @@ func _person(who: String, title: String, base: String, at: Vector2) -> YardActor
 
 ## The fixed things: each stands on its own floor line so people pass in front or behind.
 func _furnish() -> void:
-	for f: Array in [["facility/shelf_1", 14, 185], ["bench", 94, 183], ["facility/bench2", 251, 185], ["facility/stove", 410, 185],
-			["facility/clinic", 505, 185], ["facility/bed_1", 16, 330], ["facility/bed_2", 134, 330], ["facility/bed_3", 441, 330],
-			["facility/bed_4", 559, 330], ["facility/rain", 6, 478], ["facility/garden_sprout_2", 80, 454],
-			["facility/garden_potato_1", 80, 524], ["facility/comms", 622, 524], ["car/car_0", 730, 272]]:
-		var s := Sprite2D.new()
-		s.texture = load("res://art/facilities/workbench/workbench.png" if f[0] == "bench" else ART + f[0] + ".png")
-		s.centered = false
-		var tall := s.texture.get_height()
-		var foot := tall - 8 if f[0] == "car/car_0" else tall - 4
-		s.offset = Vector2(0, -foot)
-		s.position = Vector2(f[1], f[2])
-		_sort.add_child(s)
-		if f[0] == "car/car_0":
-			_car_art = s
-	for g: Array in [["facility/stove_fire", 410, 185 - 204], ["bench", 94, 183 - 108]]:
-		var s := Sprite2D.new()
-		s.texture = load("res://art/facilities/workbench/workbench_emissive.png" if g[0] == "bench" else ART + g[0] + ".png")
-		s.centered = false
-		s.position = Vector2(g[1], g[2])
-		s.material = _unlit()
-		s.z_index = 1
-		add_child(s)
+	for f: Array in [["bench", 94, 183, 1], ["bench2", 251, 185, 1], ["stove", 410, 185, 1],
+			["bed", 16, 330, 1], ["bed", 134, 330, 2], ["bed", 441, 330, 3], ["bed", 559, 330, 4]]:
+		var x := _add_fac(f[0], Vector2(f[1], f[2]), YardFacility.BROKEN, f[3])
+		x.fixed = true
+		x.stand = x.position + (x.data()["stand"] if x.data().has("stand") else Vector2(52, -45))
+	_car_art = Sprite2D.new()
+	_car_art.texture = load(ART + "car/car_0.png")
+	_car_art.centered = false
+	_car_art.offset = Vector2(0, 8 - _car_art.texture.get_height())
+	_car_art.position = Vector2(730, 272)
+	_sort.add_child(_car_art)
 	_smoke = AnimatedSprite2D.new()                # a beaten car smokes: there is no gauge
 	_smoke.sprite_frames = _reel("fx/smoke_car", 8, 8.0, true)
 	_smoke.position = Vector2(914, 150)
@@ -854,6 +967,142 @@ func _furnish() -> void:
 		_flame(Vector2(post.position.x, 539))
 
 
+func _add_fac(kind: String, at: Vector2, state: int, skin: int = 1) -> YardFacility:
+	var x := YardFacility.new()
+	x.setup(kind, at, state, skin)
+	_sort.add_child(x)
+	facs.append(x)
+	return x
+
+
+## The first working one of a kind.
+func fac(kind: String) -> YardFacility:
+	for x in facs:
+		if x.kind == kind and x.ready_now():
+			return x
+	return null
+
+
+func count(kind: String) -> int:
+	var n := 0
+	if kind == "tower":
+		for at in tower_at:
+			n += 1 if at != NOWHERE else 0
+	for x in facs:
+		n += 1 if x.kind == kind else 0
+	return n
+
+
+# ------------------------------------------------------------------ choosing a place
+
+func ghost_at(kind: String, m: Vector2) -> Vector2:
+	if kind == "tower":
+		return Vector2(clampf(roundf(m.x / 10.0) * 10.0, 60, 900), TOWER_Y)
+	var wide := YardFacility.picture(kind, YardFacility.READY).get_width()
+	return Vector2(roundf((m.x - wide / 2.0) / 10.0) * 10.0, roundf((m.y + 10.0) / 10.0) * 10.0)
+
+
+func can_put(kind: String, at: Vector2) -> bool:
+	var feet := Rect2(at + Vector2(-44, -22), Vector2(88, 26))
+	if kind != "tower":
+		var f: Rect2 = YardFacility.KINDS[kind]["feet"]
+		feet = Rect2(at + f.position, f.size)
+		if feet.end.y > 552.0 or _in_garage(feet.get_center()) == bool(YardFacility.KINDS[kind]["out"]):
+			return false
+	else:
+		for o in tower_at:
+			if absf(o.x - at.x) < 110.0:
+				return false
+		if absf(at.x - 420.0) < 70.0:                # the gate stays clear
+			return false
+	if feet.intersects(Rect2(284, 200, 140, 240)) and feet.intersects(Rect2(290, 330, 130, 90)):
+		return false                              # and so does the door
+	for x in range(int(feet.position.x / CELL), int((feet.end.x - 1) / CELL) + 1):
+		for y in range(int(feet.position.y / CELL), int((feet.end.y - 1) / CELL) + 1):
+			if x < 0 or y < 0 or x > 95 or y > 69 or _grid.is_point_solid(Vector2i(x, y)):
+				return false
+	# nothing may be walled off: from the door to the gate, the truck, the bench
+	_block(feet)
+	var open := true
+	for spot: Vector2 in [Vector2(420, 556), Vector2(800, 288), Vector2(172, 205), Vector2(600, 220), Vector2(60, 556), Vector2(900, 556)]:
+		open = open and not _grid.get_point_path(_open_cell(Vector2(355, 390)), _open_cell(spot)).is_empty()
+	_block()
+	return open
+
+
+func put(kind: String, at: Vector2) -> bool:
+	if not can_put(kind, at):
+		_say("거기에는 놓을 수 없다.", 3.0)
+		return false
+	placing = ""
+	if kind == "tower":
+		var i := tower_at.find(NOWHERE)
+		tower_at[i] = at
+		_tower_art[i].position = at - Vector2(0, 2)
+		_tower_art[i].modulate.a = 0.42
+		_rails[i].position = at + Vector2(0, 2)
+		_lead_to(_place("tower", i))
+		_start_at = {"kind": "tower", "i": i}
+		return true
+	var x := _add_fac(kind, at, YardFacility.PLAN, 1 + count("bed") % 4)
+	_block()
+	x.stand = _stand_by(x)
+	_lead_to(x.stand)
+	_start_at = {"kind": "fac", "i": facs.find(x)}
+	return true
+
+
+## In front of it if there is room, else behind or beside.
+func _stand_by(x: YardFacility) -> Vector2:
+	var f := x.feet()
+	var c := f.get_center()
+	for p: Vector2 in [Vector2(c.x, f.end.y + 10), Vector2(f.position.x - 12, c.y), Vector2(f.end.x + 12, c.y), Vector2(c.x, f.position.y - 12)]:
+		if _free(p):
+			return p
+	return (Vector2(_open_cell(c)) + Vector2(0.5, 0.5)) * CELL
+
+
+func clear_away(kind: String, i: int) -> void:
+	for t in tasks.duplicate():
+		if t["kind"] == kind and int(t["i"]) == i:
+			_refund(t)
+			tasks.erase(t)
+	if kind == "tower":
+		_fell_tower(i)
+	else:
+		var x := facs[i]
+		if x.ready_now():
+			for k: String in x.data()["cost"]:
+				stock[k] = int(stock[k]) + int(x.data()["cost"][k]) / 2
+		for t in tasks:
+			if t["kind"] == "fac" and int(t["i"]) > i:
+				t["i"] = int(t["i"]) - 1
+		facs.erase(x)
+		x.queue_free()
+	_start_at = {}
+	_block()
+	_close_menu()
+
+
+func _fell_tower(i: int) -> void:
+	if tower_men[i]:
+		var a: YardActor = tower_men[i]
+		_leave_post(a)
+		a.guard = false
+		if a != hero:
+			set_guard(a, true)
+	towers[i] = false
+	tower_at[i] = NOWHERE
+	_tower_art[i].modulate.a = 0.0
+	_tower_art[i].texture = load(ART + "defense/tower_building.png")
+	_rails[i].visible = false
+	for n: Node in _tower_bits[i]:
+		if n is PointLight2D:
+			_lamps.erase(n)
+		n.queue_free()
+	_tower_bits[i] = []
+
+
 ## Whoever stands on a tower is lit by its lamp.
 func _hang_lamp(i: int) -> void:
 	for part: String in ["tower_lamp", "tower_lamp_light"]:
@@ -861,11 +1110,12 @@ func _hang_lamp(i: int) -> void:
 		s.texture = load(ART + "defense/" + part + ".png")
 		s.centered = false
 		s.offset = Vector2(-48, -139)
-		s.position = TOWERS[i] + Vector2(0, 3)
+		s.position = tower_at[i] + Vector2(0, 3)
 		if part == "tower_lamp_light":
 			s.material = _unlit()
 		_sort.add_child(s)
-	_lamp(TOWERS[i] + Vector2(-20, -112), 1.15, 105.0)
+		_tower_bits[i].append(s)
+	_tower_bits[i].append(_lamp(tower_at[i] + Vector2(-20, -112), 1.15, 105.0))
 
 
 func _unlit() -> CanvasItemMaterial:
@@ -978,16 +1228,21 @@ func _in_garage(p: Vector2) -> bool:
 
 
 ## Marks the ground nobody can stand on. Again whenever a tower goes up.
-func _block() -> void:
+func _block(more: Rect2 = Rect2()) -> void:
 	_grid.region = Rect2i(0, 0, 96, 70)
 	_grid.cell_size = Vector2(CELL, CELL)
 	_grid.offset = Vector2(CELL, CELL) / 2.0
 	_grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
 	_grid.update()
+	_grid.fill_solid_region(_grid.region, false)     # update() keeps the old marks
 	var solid := SOLID.duplicate()
-	for i in TOWERS.size():
+	for i in tower_at.size():
 		if towers[i]:
-			solid.append(Rect2(TOWERS[i] + Vector2(-38, -20), Vector2(76, 24)))
+			solid.append(Rect2(tower_at[i] + Vector2(-38, -20), Vector2(76, 24)))
+	for x in facs:
+		solid.append(x.feet())
+	if more.size.x > 0.0:
+		solid.append(more)
 	for x in 96:
 		for y in 70:
 			var c := Vector2(x + 0.5, y + 0.5) * CELL
@@ -1054,6 +1309,8 @@ func _lead_to(p: Vector2) -> void:
 	_target = null
 	_idle = 0.0
 	_follow = true
+	_start_at = {}
+	hero.care = ""
 	_goal_at = at
 	hero.asleep = false
 	hero.hammer = ""
@@ -1064,10 +1321,15 @@ func _lead_to(p: Vector2) -> void:
 ## Where the hero has to stand for a job.
 func _place(kind: String, i: int) -> Vector2:
 	match kind:
-		"make", "bench": return BENCH
-		"tower": return TOWERS[i] + Vector2(-52, 4)
+		"make": return _bench_of(CRAFT[i]["at"]).stand
+		"fac": return facs[i].stand
+		"tower": return tower_at[i] + Vector2(-52, 4)
 		"car", "dent": return Vector2(800, 288)
 	return slots[i].work_at()
+
+
+func _bench_of(kind: String) -> YardFacility:
+	return facs[0] if kind == "bench" else facs[1]
 
 
 func at_hand(kind: String, i: int) -> bool:
@@ -1089,9 +1351,15 @@ func _quick(first: bool) -> void:
 			if not order("fix" if s.level >= 0 else "up", s.index) and first:
 				_say("여기는 멀쩡하다." if s.level >= 0 and s.hp >= s.max_hp() else "목재가 모자라다.")
 			return
-	if first and at_hand("bench", 0):
-		_picked = {"kind": "bench", "i": 0, "rect": Rect2(98, 68, 150, 118)}
-		_menu_key = ""
+	for i in facs.size():
+		if at_hand("fac", i):
+			if order("fac", i):
+				return
+			if first:
+				_picked = {"kind": "fac", "i": i, "rect": facs[i].rect()}
+				_menu_key = ""
+			return
+
 
 
 func _walk(a: YardActor, to: Vector2) -> void:
@@ -1119,7 +1387,7 @@ func _job(kind: String, i: int, id: String = "") -> Dictionary:
 	var secs := 0.0
 	match kind:
 		"up":
-			if _planned(i) >= 3:
+			if _planned(i) >= (3 if plans.has("wire") else 2):
 				return {}
 			cost = STEPS[_planned(i) + 1]["cost"]
 			secs = float(STEPS[_planned(i) + 1]["secs"])
@@ -1129,7 +1397,7 @@ func _job(kind: String, i: int, id: String = "") -> Dictionary:
 			cost = FIX_COST
 			secs = FIX_SECS
 		"tower":
-			if towers[i] or _has_task("tower", i):
+			if towers[i] or tower_at[i] == NOWHERE or _has_task("tower", i):
 				return {}
 			cost = TOWER_COST
 			secs = TOWER_SECS
@@ -1139,7 +1407,7 @@ func _job(kind: String, i: int, id: String = "") -> Dictionary:
 			cost = TRAPS[id]["cost"]
 			secs = float(TRAPS[id]["secs"])
 		"make":
-			if CRAFT[i]["id"] == "cans" and (cans or _has_task("make", i)):
+			if not knows(i) or not _bench_of(CRAFT[i]["at"]).ready_now() or (CRAFT[i].has("once") and (made.has(CRAFT[i]["id"]) or _has_task("make", i))):
 				return {}
 			cost = CRAFT[i]["cost"]
 			secs = float(CRAFT[i]["secs"])
@@ -1148,6 +1416,12 @@ func _job(kind: String, i: int, id: String = "") -> Dictionary:
 				return {}
 			cost = CAR[car_stage]["cost"]
 			secs = float(CAR[car_stage]["secs"])
+		"fac":
+			var x := facs[i]
+			if _has_task("fac", i) or (x.ready_now() and x.hp >= float(x.data()["hp"])):
+				return {}
+			cost = x.data()["cost"] if x.state == YardFacility.PLAN else (FIX_COST if x.ready_now() else x.data()["mend"])
+			secs = 3.0 if x.ready_now() else float(x.data()["secs"])
 		"dent":
 			if car_hp >= 99.0 or _has_task("dent", 0):
 				return {}
@@ -1167,7 +1441,13 @@ func order(kind: String, i: int, id: String = "") -> bool:
 	return true
 
 
+func knows(k: int) -> bool:
+	return not CRAFT[k].has("plan") or plans.has(CRAFT[k]["plan"])
+
+
 func _can_set(i: int, id: String) -> bool:
+	if id == "lure" and not plans.has("lure"):
+		return false
 	for t in tasks:
 		if t["kind"] == "trap" and int(t["i"]) == i and (t["id"] == "lure") == (id == "lure"):
 			return false
@@ -1191,10 +1471,19 @@ func _has_task(kind: String, i: int) -> bool:
 
 func _drop_tasks() -> void:
 	for t in tasks:
-		for k: String in t["cost"]:
-			stock[k] = int(stock[k]) + int(t["cost"][k])
+		_refund(t)
 	tasks.clear()
 	hero.hammer = ""
+
+
+func _refund(t: Dictionary) -> void:
+	for k: String in t["cost"]:
+		stock[k] = int(stock[k]) + int(t["cost"][k])
+	if t["kind"] == "fac":
+		facs[int(t["i"])].working = false
+		facs[int(t["i"])].look(day)
+	elif t["kind"] == "tower":
+		_tower_art[int(t["i"])].modulate.a = 0.42
 
 
 func _task_name(t: Dictionary) -> String:
@@ -1202,7 +1491,8 @@ func _task_name(t: Dictionary) -> String:
 	match String(t["kind"]):
 		"up": return slots[i].title() + (" 다시 세우기" if slots[i].level < 0 else " 보강하기")
 		"fix": return slots[i].title() + " 고치기"
-		"tower": return "망루 %d 짓기" % (i + 1)
+		"tower": return "망루 짓기"
+		"fac": return String(facs[i].data()["name"]) + (" 놓기" if facs[i].state == YardFacility.PLAN else " 고치기")
 		"trap": return "%s %s" % [slots[i].title(), TRAPS[t["id"]]["name"]]
 		"car": return "트럭 " + String(CAR[car_stage]["name"])
 		"dent": return "트럭 찌그러진 곳 펴기"
@@ -1225,6 +1515,13 @@ func _work(delta: float) -> void:
 		_idle = 0.0
 		return
 	_goal_at = Vector2(-1, -1)
+	if not _start_at.is_empty() and at_hand(_start_at["kind"], int(_start_at["i"])):
+		var go := _start_at
+		_start_at = {}
+		if not order(go["kind"], int(go["i"])):
+			_say("재료가 모자란다. 자리만 잡아 두었다.", 5.0)
+	if hero.care != "" and _tend(hero, delta):
+		return
 	var t := _job_here()
 	if t.is_empty():
 		if hero.guard:
@@ -1244,7 +1541,7 @@ func _work(delta: float) -> void:
 	var at := _place(t["kind"], i)
 	var way := "hammer_back"
 	match String(t["kind"]):
-		"tower", "trap", "dent": way = "hammer_right"
+		"tower", "trap", "dent", "fac": way = "hammer_right"
 		"car": way = "car_right"
 		"up", "fix": way = "fix_right"
 	if hero.position.distance_to(at) > 2.0:
@@ -1254,6 +1551,9 @@ func _work(delta: float) -> void:
 	t["left"] = float(t["left"]) - delta
 	if t["kind"] == "tower":
 		_tower_art[i].modulate.a = 1.0
+	if t["kind"] == "fac" and not facs[i].working and not facs[i].ready_now():
+		facs[i].working = true
+		facs[i].look(day)
 	if float(t["left"]) > 0.0:
 		return
 	tasks.erase(t)
@@ -1281,11 +1581,19 @@ func _work(delta: float) -> void:
 			car_hp = minf(100.0, car_hp + 45.0)
 		"tower":
 			towers[i] = true
+			tower_hp[i] = TOWER_HP
 			_tower_art[i].texture = load(ART + "defense/tower_back.png")
 			_rails[i].visible = true
 			_hang_lamp(i)
 			_block()
 			_say("망루가 섰습니다. 누르면 사람을 올릴 수 있습니다.")
+		"fac":
+			var x := facs[i]
+			var fresh := not x.ready_now()
+			x.finish(day)
+			_burst(x.position + Vector2(x.rect().size.x / 2.0, -30), Color(0.85, 0.72, 0.5), 14)
+			if fresh:
+				_say("%s 쓸 수 있다. %s." % [_j(x.data()["name"], "을", "를"), x.data()["info"]], 6.0)
 		"trap":
 			if t["id"] == "lure":
 				for o in slots:                 # one radio: hanging a second takes the first down
@@ -1298,12 +1606,23 @@ func _work(delta: float) -> void:
 				slots[i].trap_left = int(TRAPS[t["id"]]["uses"])
 			_dress_trap(slots[i])
 		"make":
+			if CRAFT[i].has("once"):
+				made.append(CRAFT[i]["id"])
+				_say("%s 완성! %s" % [CRAFT[i]["name"], CRAFT[i]["info"]], 6.0)
 			match String(CRAFT[i]["id"]):
 				"bolts": stock["bolts"] = int(stock["bolts"]) + BOLTS
 				"fire": stock["fire"] = int(stock["fire"]) + 2
 				"cans":
 					cans = true
 					_cans_art.visible = true
+				"steel", "tips", "edge", "filter": pass
+				"armor":
+					armors += 1
+					_say("누빈 작업복 완성. 사람을 눌러 입혀 주세요.")
+				"crossbow":
+					rack["crossbow"] = int(rack["crossbow"]) + 1
+					stock["bolts"] = int(stock["bolts"]) + BOLTS
+					_say("석궁 완성. 사람을 눌러 쥐여 주세요.")
 				_:
 					rack[CRAFT[i]["id"]] = int(rack[CRAFT[i]["id"]]) + 1
 					_say("%s 완성. 사람을 눌러 쥐여 주세요." % CRAFT[i]["name"])
@@ -1375,6 +1694,7 @@ func post_to(a: YardActor, where: int) -> void:
 	if a.down or a.trip:
 		return
 	a.asleep = false
+	a.care = ""
 	_leave_post(a)
 	a.guard = true
 	a.post = where
@@ -1382,7 +1702,7 @@ func post_to(a: YardActor, where: int) -> void:
 		if tower_men[where - 100] != null:
 			set_guard(tower_men[where - 100], false)
 		tower_men[where - 100] = a
-		_walk(a, TOWERS[where - 100])
+		_walk(a, tower_at[where - 100])
 	else:
 		a.at_slot = where
 		_walk(a, _stand(a, where))
@@ -1408,9 +1728,20 @@ func _stand(a: YardActor, i: int) -> Vector2:
 	return slots[i].guard_at() + Vector2((people.find(a) - 2) * 20.0, 0)
 
 
-func _bed(a: YardActor) -> Vector2:
+func _bed_of(a: YardActor) -> YardFacility:
 	var i := people.find(a)
-	return Vector2(581, 186) if i > 3 else Vector2([68.0, 186.0, 493.0, 611.0][i], 331.0)      # the fifth sleeps on the sickbed
+	for x in facs:
+		if x.kind == "bed":
+			if i == 0:
+				return x if x.ready_now() else null
+			i -= 1
+	return null
+
+
+## Their bed, or a place on the floor.
+func _bed(a: YardActor) -> Vector2:
+	var b := _bed_of(a)
+	return b.position + Vector2(52, 1) if b else Vector2(170.0 + people.find(a) * 96.0, 268)
 
 
 func _mend(a: YardActor) -> void:
@@ -1432,14 +1763,42 @@ func _crew(delta: float) -> void:
 			_say("%s 자리에서 일어났다." % _j(a.title, "이", "가"), 5.0)
 		if a.down or a.trip or (a == hero and (not a.guard or not _job_here().is_empty())):
 			continue
+		var duty := a.guard and (is_night() or not foes.is_empty())
+		a.fighting = false
+		if a != hero and not duty:
+			for e in foes:                        # even off duty, nobody lets themselves be eaten
+				if e.goal < 0 and e.position.distance_to(a.position) < 80.0:
+					a.asleep = false
+					a.fighting = true
+					a.path.clear()
+					if a.cool <= 0.0:
+						_strike(a)
+			if a.fighting:
+				continue
+			if a.care == "":
+				a.care = _want_care(a)
+				if a.care != "" and a.post >= 0:
+					a.lift = 0.0
+			if _tend(a, delta):
+				continue
+		elif a != hero and a.care != "":          # called back to the fence
+			a.care = ""
+			a.asleep = false
+			a.path.clear()
 		if not a.guard:
 			if is_night() and not a.moving() and not a.asleep:
 				if a.position.distance_to(_bed(a)) > 3.0:
 					_walk(a, _bed(a))
 				else:
 					a.asleep = true
+			elif not is_night():
+				a.asleep = false
+				if not a.moving() and _in_garage(a.position):
+					_walk(a, Vector2(300 + people.find(a) * 40.0, 440))
 			continue
-		var on_tower := a.post >= 100 and not a.moving() and a.position.distance_to(TOWERS[a.post - 100]) < 3.0
+		if a.post >= 100 and not a.moving() and a.position.distance_to(tower_at[a.post - 100]) > 3.0:
+			_walk(a, tower_at[a.post - 100])
+		var on_tower := a.post >= 100 and not a.moving() and a.position.distance_to(tower_at[a.post - 100]) < 3.0
 		a.lift = move_toward(a.lift, LIFT if on_tower else 0.0, delta * 90.0)
 		if a.post < 100:
 			if _chase(a):
@@ -1522,7 +1881,7 @@ func _shoot(a: YardActor, reach: float) -> void:
 	a.face = "right" if best.position.x > a.position.x + 60 else ("left" if best.position.x < a.position.x - 60 else "front")
 	a.play("shoot_front" if bolt else "throw_front", 0.7)
 	shots.append({"at": a.position + Vector2(0, -a.lift - 46), "to": best.position + Vector2(0, -46), "foe": best, "stone": not bolt,
-			"dmg": (float(WEAPONS["crossbow"]["dmg"]) if bolt else 8.0) * _might(a)})
+			"dmg": (float(WEAPONS["crossbow"]["dmg"]) + (7.0 if made.has("tips") else 0.0) if bolt else 8.0) * _might(a)})
 
 
 func _strike(a: YardActor) -> void:
@@ -1541,7 +1900,12 @@ func _strike(a: YardActor) -> void:
 				a.face = "right" if e.position.x >= a.position.x else "left"
 				a.play("hammer_right", 0.5)
 			else: a.play("swing_right" if side else ("thrust_front" if a.weapon == "spear" else "swing_front"), 0.55)
-			_hurt_foe(e, (8.0 if bow else float(w["dmg"])) * _might(a))
+			var dmg := 8.0 if bow else float(w["dmg"])
+			if a == hero and made.has("steel"):
+				dmg = 20.0
+			elif a != hero and made.has("edge"):
+				dmg *= 1.25
+			_hurt_foe(e, dmg * _might(a))
 			return
 
 
@@ -1695,6 +2059,8 @@ func _drop(e: YardActor) -> void:
 func _hurt_person(a: YardActor, dmg: float) -> void:
 	if a.down:
 		return
+	if a.armor:
+		dmg *= 0.65
 	if a == hero and a.hp >= 28.0 and a.hp - dmg < 28.0:
 		_say("위험하다! 물러나야 한다. 기술자가 쓰러지면 끝이다.", 5.0)
 		bubbles.append({"at": a.position + Vector2(0, -98), "text": "으윽!", "left": 1.6, "loud": true})
@@ -1813,17 +2179,19 @@ func _foe_turn(e: YardActor, _delta: float) -> void:
 		e.goal = -1
 		e.path = [Vector2(e.position.x, 560)]
 		return
-	# inside: whoever is on the ground nearby, otherwise the car
+	# inside: whoever is close by, otherwise something to smash
 	var prey: YardActor = null
-	var near := 260.0
+	var near := 130.0
 	for a in people:
 		var d := a.position.distance_to(e.position)
-		if not a.down and a.lift < 20.0 and not _in_garage(a.position) and d < near:
+		if not a.down and not a.away and a.lift < 20.0 and d < near:
 			near = d
 			prey = a
-	var at := prey.position if prey else Vector2(800 + (e.get_instance_id() % 5) * 22, 300)
-	if e.position.distance_to(at) > 40.0:
-		if e.path.is_empty() or e.path[-1].distance_to(at) > 30.0:
+	if prey == null and not _worth(e.prize):
+		e.prize = _pick_prize(e)
+	var at := prey.position if prey else _prize_spot(e)
+	if e.position.distance_to(at) > (40.0 if prey else 8.0):
+		if e.path.is_empty() or e.path[-1].distance_to(at) > 24.0:
 			_walk(e, at)
 		return
 	e.path.clear()
@@ -1833,11 +2201,66 @@ func _foe_turn(e: YardActor, _delta: float) -> void:
 	e.play("attack_right" if prey else "pound_back", 0.7)
 	if prey:
 		e.face = "right" if prey.position.x > e.position.x else "left"
-		_hurt_person(prey, 5.0)
-	else:
-		e.face = "back"
-		car_hp -= 1.2
-		_burst(Vector2(e.position.x, 250), Color(0.6, 0.6, 0.62), 3)
+		_hurt_person(prey, 4.0)
+		return
+	e.face = "back"
+	match String(e.prize["kind"]):
+		"car":
+			car_hp -= 1.6
+			_burst(Vector2(e.position.x, 250), Color(0.6, 0.6, 0.62), 3)
+		"tower":
+			var i := int(e.prize["i"])
+			tower_hp[i] -= 4.0
+			_burst(tower_at[i] + Vector2(0, -30), Color(0.72, 0.56, 0.36), 3)
+			if tower_hp[i] <= 0.0:
+				_burst(tower_at[i] + Vector2(0, -60), Color(0.72, 0.56, 0.36), 26)
+				_quake = 5.0
+				_fell_tower(i)
+				_block()
+				_say("망루가 무너졌다!", 6.0)
+		"fac":
+			var x: YardFacility = e.prize["fac"]
+			_burst(e.position + Vector2(0, -50), Color(0.72, 0.56, 0.36), 3)
+			if x.hurt(4.0):
+				_burst(x.position + Vector2(x.rect().size.x / 2.0, -30), Color(0.6, 0.5, 0.4), 20)
+				_quake = 3.0
+				_smashed += 1
+				_say("%s 부서졌다!" % _j(x.data()["name"], "이", "가"), 6.0)
+
+
+func _worth(z: Dictionary) -> bool:
+	match String(z.get("kind", "")):
+		"car": return true
+		"tower": return towers[int(z["i"])]
+		"fac": return is_instance_valid(z["fac"]) and (z["fac"] as YardFacility).ready_now()
+	return false
+
+
+## What an intruder goes for: near things first, but not all of them the same.
+func _pick_prize(e: YardActor) -> Dictionary:
+	var best := {"kind": "car"}
+	var near := e.position.distance_to(Vector2(840, 300)) * _rng.randf_range(0.7, 1.4)
+	for i in tower_at.size():
+		if towers[i]:
+			var d := (e.position.distance_to(tower_at[i]) + 120.0) * _rng.randf_range(0.7, 1.4)
+			if d < near:
+				near = d
+				best = {"kind": "tower", "i": i}
+	for x in facs:
+		if x.ready_now():
+			var d := e.position.distance_to(x.stand) * _rng.randf_range(0.7, 1.4)
+			if d < near:
+				near = d
+				best = {"kind": "fac", "fac": x}
+	return best
+
+
+func _prize_spot(e: YardActor) -> Vector2:
+	var k := float(e.get_instance_id() % 5) - 2.0
+	match String(e.prize["kind"]):
+		"tower": return tower_at[int(e.prize["i"])] + Vector2(k * 14.0, -30)
+		"fac": return (e.prize["fac"] as YardFacility).stand + Vector2(k * 12.0, 0)
+	return Vector2(844.0 + k * 22.0, 292)
 
 
 # ------------------------------------------------------------------ every frame
@@ -1933,7 +2356,7 @@ func _light() -> void:
 	_tint.color = DAY.lerp(EVENING, minf(1.0, k * 2.0)) if k < 0.5 else EVENING.lerp(NIGHT, k * 2.0 - 1.0)
 	for i in _lamps.size():
 		var wob := 1.0 + 0.07 * sin(hour * 260.0 + i * 2.0) + 0.05 * sin(hour * 610.0 + i)
-		_lamps[i].energy = float(_lamps[i].get_meta("energy")) * 0.72 * k * wob
+		_lamps[i].energy = float(_lamps[i].get_meta("energy")) * 0.72 * k * wob * (1.0 if not _lamps[i].has_meta("fac") or facs[int(_lamps[i].get_meta("fac"))].ready_now() else 0.0)
 	_car_glow.visible = car_stage >= 2 and k > 0.25
 	for fl in _flames:
 		fl.visible = k > 0.25
@@ -1949,7 +2372,7 @@ func _check_end() -> void:
 	elif car_hp <= 0.0:
 		_finish(false, "차가 부서졌다. 떠날 방법이 없다.")
 	elif day == DAYS and hour >= DAWN + 0.5:
-		_finish(true, "닷새를 버텼다. " + ["트럭은 아직 그대로다. 떠나려면 고쳐야 한다.", "트럭이 네 바퀴로 섰다. 떠날 날이 가까워졌다.", "트럭에 불이 들어온다. 이제 엔진만 살리면 된다."][car_stage])
+		_finish(true, "이레를 버텼다. " + ["트럭은 아직 그대로다. 떠나려면 고쳐야 한다.", "트럭이 네 바퀴로 섰다. 떠날 날이 가까워졌다.", "트럭에 불이 들어온다. 이제 엔진만 살리면 된다."][car_stage])
 
 
 func _finish(won: bool, why: String) -> void:
@@ -1963,7 +2386,7 @@ func _finish(won: bool, why: String) -> void:
 		if a.down:
 			hurt += 1
 	if _bot != "":
-		print("RESULT %s crew=%d won=%s day=%d hour=%.1f held=%d down=%d car=%d stage=%d kills=%d trips=%s left=%s | %s" % [_bot, people.size() - 1, won, day, hour, held, hurt, int(car_hp), car_stage, kills, visits, stock, why])
+		print("RESULT %s crew=%d plans=%d made=%d facs=%d won=%s day=%d hour=%.1f held=%d down=%d car=%d stage=%d kills=%d trips=%s left=%s | %s" % [_bot, people.size() - 1, plans.size(), made.size(), facs.filter(func(x: YardFacility) -> bool: return x.ready_now()).size(), won, day, hour, held, hurt, int(car_hp), car_stage, kills, visits, stock, why])
 		if DisplayServer.get_name() == "headless":
 			get_tree().quit()
 	_close_menu()
@@ -1974,7 +2397,7 @@ func _finish(won: bool, why: String) -> void:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 8)
 	p.add_child(v)
-	v.add_child(_label("닷새를 버텼다" if won else "%d일째에 무너졌다" % day, 22, Color(0.98, 0.86, 0.55) if won else Color(0.95, 0.45, 0.36)))
+	v.add_child(_label("이레를 버텼다" if won else "%d일째에 무너졌다" % day, 22, Color(0.98, 0.86, 0.55) if won else Color(0.95, 0.45, 0.36)))
 	v.add_child(_label(why, 14))
 	v.add_child(_label("쓰러뜨린 감염체 %d · 남은 울타리 %d/8칸" % [kills, held], 14))
 	v.add_child(_label("쓰러진 사람 %d명 · 차는 %s" % [hurt, _car_state()], 14))
@@ -2090,6 +2513,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif mb.button_index == MOUSE_BUTTON_RIGHT or mb.button_index == MOUSE_BUTTON_MIDDLE:
 			_dragging = mb.pressed
 			aiming = false
+			placing = ""
 			if mb.pressed:
 				_close_menu()
 		elif mb.pressed and mb.button_index == MOUSE_BUTTON_WHEEL_UP:
@@ -2106,7 +2530,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_cam_y -= mm.relative.y / _zoom
 			_cam_x -= mm.relative.x / _zoom
 		mouse = _world_at(mm.position)
-		_hover = {} if aiming else _thing_at(mouse)
+		_hover = {} if aiming or placing != "" else _thing_at(mouse)
 	elif event is InputEventKey and event.pressed and not event.echo and screens.open:
 		if (event as InputEventKey).keycode == KEY_ESCAPE and screens.can_leave():
 			screens.close()
@@ -2121,6 +2545,10 @@ func _unhandled_input(event: InputEvent) -> void:
 					get_tree().reload_current_scene()
 			KEY_E:
 				_quick(true)
+			KEY_B:
+				_build_list()
+			KEY_Q:
+				_look_after()
 			KEY_G:
 				set_guard(hero, not hero.guard)
 			KEY_F:
@@ -2130,6 +2558,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				_open_map()
 			KEY_ESCAPE:
 				aiming = false
+				placing = ""
 				_close_menu()
 			KEY_1: _set_speed(1.0)
 			KEY_2: _set_speed(2.0)
@@ -2141,6 +2570,28 @@ func _side_fold() -> void:
 	_side.fold()
 	_folder.text = "▶" if _side.folded else "접기"
 	_folder.reset_size()
+
+
+## Q: the hero goes and eats or drinks, whichever is lower.
+func _look_after() -> void:
+	var what := "drink" if hero.water < hero.food else "eat"
+	if minf(hero.water, hero.food) > 0.8:
+		_say("지금은 배도 부르고 목도 마르지 않다.")
+	elif int(stock["water" if what == "drink" else "food"]) <= 0:
+		_say("물이 없다." if what == "drink" else "먹을 것이 없다.")
+	else:
+		_lead_to(hero.position)
+		hero.path.clear()
+		_goal_at = Vector2(-1, -1)
+		hero.care = what
+
+
+func _build_list() -> void:
+	if ended or screens.open:
+		return
+	placing = ""
+	_picked = {"kind": "build", "i": 0, "rect": Rect2()}
+	_menu_key = ""
 
 
 func _open_map() -> void:
@@ -2155,12 +2606,13 @@ func _thing_at(p: Vector2) -> Dictionary:
 	for i in range(1, people.size()):
 		if people[i].visible and people[i].body_rect().has_point(p):
 			return {"kind": "person", "i": i, "rect": people[i].body_rect()}
-	if Rect2(98, 68, 150, 118).has_point(p):
-		return {"kind": "bench", "i": 0, "rect": Rect2(98, 68, 150, 118)}
-	for i in TOWERS.size():
-		var r := Rect2(TOWERS[i] + Vector2(-44, -118), Vector2(88, 88))
-		if r.has_point(p):
+	for i in tower_at.size():
+		var r := Rect2(tower_at[i] + Vector2(-44, -118), Vector2(88, 88))
+		if tower_at[i] != NOWHERE and r.has_point(p):
 			return {"kind": "tower", "i": i, "rect": r}
+	for i in facs.size():
+		if facs[i].rect().has_point(p):
+			return {"kind": "fac", "i": i, "rect": facs[i].rect()}
 	for s in slots:
 		if s.rect().has_point(p):
 			return {"kind": "slot", "i": s.index, "rect": s.rect()}
@@ -2184,6 +2636,9 @@ func picked_rect() -> Rect2:
 
 
 func _click(p: Vector2) -> void:
+	if placing != "":
+		put(placing, ghost_at(placing, p))
+		return
 	if aiming:
 		_throw(p)
 		return
@@ -2272,6 +2727,9 @@ func _build_ui() -> void:
 	_throw_button = _button("화염병 (F)", _aim, 13)
 	_throw_button.position = Vector2(796, 540 - BOTTOM + 10)
 	_ui.add_child(_throw_button)
+	_build_button = _button("짓기 (B)", _build_list, 13)
+	_build_button.position = Vector2(732, 540 - BOTTOM + 10)
+	_ui.add_child(_build_button)
 	_trip_button = _button("원정 (M)", _open_map, 13)
 	_trip_button.position = Vector2(808, 540 - BOTTOM + 10)
 	_ui.add_child(_trip_button)
@@ -2341,11 +2799,15 @@ func doing_lines(a: YardActor) -> Array[String]:
 		var t := _job_here()
 		if not t.is_empty() and not a.moving():
 			return ["%d%% %s" % [int(100.0 * (1.0 - float(t["left"]) / float(t["total"]))), _task_name(t)], "다음 일 %d개" % (tasks.size() - 1) if tasks.size() > 1 else ""]
+		if a.care != "":
+			return ["먹으러 가는 중" if a.care == "eat" else "마시러 가는 중", ""]
 		return ["싸우는 중" if _target else ("자는 중" if a.asleep else ("가는 중" if a.moving() else (("망루 경비" if a.post >= 100 else "경비 · " + slots[a.post].title()) if a.guard and a.post >= 0 else "쉬는 중"))),
 				"하다 만 일 %d개" % tasks.size() if not tasks.is_empty() else String(WEAPONS[a.weapon]["name"])]
 	for t in trips:
 		if (t["who"] as Array).has(a):
 			return ["원정 " + String(PLACES[t["place"]]["name"]), clock_text(float(t["back"])) + " 돌아옴"]
+	if a.care != "" or a.fighting:
+		return ["몸을 지키는 중" if a.fighting else {"eat": "밥 먹는 중", "drink": "물 마시는 중", "rest": "쉬면서 회복 중"}[a.care], "경비: 밤에 돌아감" if a.guard else String(WEAPONS[a.weapon]["name"])]
 	return [("망루 경비" if a.post >= 100 else "경비 · " + slots[a.post].title()) if a.guard and a.post >= 0 else ("자는 중" if a.asleep else "쉬는 중"), String(WEAPONS[a.weapon]["name"])]
 
 
@@ -2387,6 +2849,9 @@ func _refresh_menu() -> void:
 		return
 	var i := int(_picked["i"])
 	var kind := String(_picked["kind"])
+	if (kind == "fac" and i >= facs.size()) or (kind == "tower" and tower_at[i] == NOWHERE):
+		_close_menu()
+		return
 	if kind == "person":
 		_picked["rect"] = people[i].body_rect()
 	var key := "%s %d %s %s %s %d" % [kind, i, stock, rack, towers, tasks.size()]
@@ -2394,14 +2859,19 @@ func _refresh_menu() -> void:
 		key += " %d %s %s %s" % [_planned(i), slots[i].hp >= slots[i].max_hp(), slots[i].trap, slots[i].lure]
 	for a in people:
 		key += "%d%s%s%s%s%s" % [a.post, a.down, a.guard, a.weapon, a.trip, a.heal_at]
-	key += "%d %d %s" % [car_stage, int(car_hp), kind == "person" or at_hand(kind, i)]
+	key += "%d %d %s" % [car_stage, int(car_hp), kind == "person" or kind == "build" or at_hand(kind, i)]
+	key += "%s %s %d" % [plans, made, armors]
+	if kind == "fac":
+		key += "%d %d" % [facs[i].state, int(facs[i].hp)]
 	if key != _menu_key:
 		_menu_key = key
 		_draw_menu(kind, i)
 	if _menu:
 		var r: Rect2 = _picked["rect"]
 		var at := (Vector2(r.get_center().x, r.position.y) - _cam.position) * _cam.zoom + Vector2(480, 270)
-		if kind == "person":
+		if kind == "build":
+			at = Vector2(700, 540)
+		elif kind == "person":
 			at -= Vector2(_menu.size.x / 2.0, _menu.size.y + 6.0)
 		else:                                    # beside it, so the hero at work stays in sight
 			var half := r.size.x * _cam.zoom.x / 2.0 + 10.0
@@ -2423,7 +2893,7 @@ func _draw_menu(kind: String, i: int) -> void:
 			var s := slots[i]
 			v.add_child(_label("%s · %s" % [s.title(), LOOKS[s.level + 1]], 14, Color(0.98, 0.88, 0.62)))
 			var n := _planned(i)
-			if n < 3:
+			if n < (3 if plans.has("wire") else 2):
 				_order_button(v, String(STEPS[n + 1]["name"]), STEPS[n + 1]["cost"], "up", i)
 			if s.level >= 0 and s.hp < s.max_hp():
 				_order_button(v, "고치기", FIX_COST, "fix", i)
@@ -2432,7 +2902,7 @@ func _draw_menu(kind: String, i: int) -> void:
 					_order_button(v, String(TRAPS[id]["name"]), TRAPS[id]["cost"], "trap", i, id)
 			_post_buttons(v, i, "여기 경비")
 		"tower":
-			v.add_child(_label("망루 %d%s" % [i + 1, "" if towers[i] else " 자리"], 14, Color(0.98, 0.88, 0.62)))
+			v.add_child(_label("망루" if towers[i] else "망루 자리", 14, Color(0.98, 0.88, 0.62)))
 			if towers[i]:
 				v.add_child(_label("석궁이면 볼트를 쏘고, 아니면 돌을 던진다.", 12))
 				_post_buttons(v, 100 + i, "올라가기")
@@ -2440,14 +2910,59 @@ func _draw_menu(kind: String, i: int) -> void:
 				v.add_child(_label("짓기로 했다", 13))
 			else:
 				_order_button(v, "망루 짓기", TOWER_COST, "tower", i)
-		"bench":
-			v.add_child(_label("작업대", 14, Color(0.98, 0.88, 0.62)))
-			for k in CRAFT.size():
-				if CRAFT[k]["id"] == "cans" and cans:
-					continue
-				_order_button(v, String(CRAFT[k]["name"]), CRAFT[k]["cost"], "make", k)
-				(v.get_child(-1) as Button).tooltip_text = CRAFT[k]["info"]
-				v.add_child(_label(String(CRAFT[k]["info"]), 11, Color(0.66, 0.63, 0.57)))
+			v.add_child(_button("헐기" if towers[i] else "치우기", clear_away.bind("tower", i), 12))
+		"build":
+			v.add_child(_label("무엇을 놓을까?", 14, Color(0.98, 0.88, 0.62)))
+			var list: Array[String] = ["tower"]
+			for k: String in YardFacility.KINDS:
+				if YardFacility.KINDS[k].has("max"):
+					list.append(k)
+			for k in list:
+				var d: Dictionary = {"name": "망루", "cost": TOWER_COST, "max": 3, "info": "울타리 뒤에 세운다. 사람이 올라가 쏜다"} if k == "tower" else YardFacility.KINDS[k]
+				var parts := PackedStringArray()
+				for c: String in d["cost"]:
+					parts.append("%s %d" % [NAMES[c], int(d["cost"][c])])
+				var b := _button("%s  %d/%d  (%s)" % [d["name"], count(k), int(d["max"]), ", ".join(parts)], func() -> void:
+					placing = k
+					_close_menu()
+					_say("놓을 곳을 누르세요. %s 취소: 오른쪽 버튼" % ("울타리 뒤에만 놓을 수 있다." if k == "tower" else ("마당에 놓는다." if d["out"] else "정비소 안에 놓는다.")), 8.0), 12)
+				b.disabled = count(k) >= int(d["max"]) or not can_pay(d["cost"])
+				v.add_child(b)
+				v.add_child(_label(String(d["info"]), 10, Color(0.66, 0.63, 0.57)))
+		"fac":
+			var x := facs[i]
+			var d := x.data()
+			v.add_child(_label(String(d["name"]) + ("" if x.ready_now() else (" 자리" if x.state == YardFacility.PLAN else " · 부서짐")), 14, Color(0.98, 0.88, 0.62)))
+			if _has_task("fac", i):
+				v.add_child(_label("하는 중이다", 12))
+			elif not x.ready_now():
+				_order_button(v, "놓기" if x.state == YardFacility.PLAN else "고치기", d["cost"] if x.state == YardFacility.PLAN else d["mend"], "fac", i)
+				v.add_child(_label(String(d["info"]), 11, Color(0.66, 0.63, 0.57)))
+			else:
+				if x.hp < float(d["hp"]):
+					_order_button(v, "망가진 곳 고치기", FIX_COST, "fac", i)
+				if x.kind == "bench" or x.kind == "bench2":
+					var unknown := 0
+					for k in CRAFT.size():
+						if CRAFT[k]["at"] != x.kind or (CRAFT[k].has("once") and made.has(CRAFT[k]["id"])):
+							continue
+						if not knows(k):
+							unknown += 1
+							continue
+						_order_button(v, String(CRAFT[k]["name"]), CRAFT[k]["cost"], "make", k)
+						v.add_child(_label(String(CRAFT[k]["info"]), 11, Color(0.66, 0.63, 0.57)))
+					if unknown > 0:
+						v.add_child(_label("설계도가 없어 못 만드는 것 %d가지" % unknown, 11, Color(0.62, 0.74, 0.86)))
+				else:
+					v.add_child(_label(String(d["info"]), 11, Color(0.66, 0.63, 0.57)))
+				if x.kind == "stove" or x.kind == "rain":
+					var eat := _button("먹기 (식량 1)" if x.kind == "stove" else "마시기 (물 1)", func() -> void:
+						hero.care = "eat" if x.kind == "stove" else "drink"
+						_close_menu())
+					eat.disabled = int(stock["food" if x.kind == "stove" else "water"]) <= 0
+					v.add_child(eat)
+			if not x.fixed:
+				v.add_child(_button("치우기" + (" (재료 절반 돌려받음)" if x.ready_now() else ""), clear_away.bind("fac", i), 12))
 		"person":
 			var a := people[i]
 			v.add_child(_label("%s · %s" % [a.title, WEAPONS[a.weapon]["name"]], 14, Color(0.98, 0.88, 0.62)))
@@ -2464,6 +2979,12 @@ func _draw_menu(kind: String, i: int) -> void:
 				v.add_child(_button(("경비 그만두기 (G)" if a.guard else "경비 서기 (G)") if a == hero else ("경비 풀기" if a.guard else "경비 세우기"), func() -> void:
 					set_guard(a, not a.guard)
 					_close_menu()))
+				if a.armor:
+					v.add_child(_label("누빈 작업복을 입고 있다", 11, Color(0.66, 0.63, 0.57)))
+				elif armors > 0:
+					v.add_child(_button("누빈 작업복 입히기 (%d벌)" % armors, func() -> void:
+						armors -= 1
+						a.armor = true))
 				for w: String in rack:
 					if int(rack[w]) > 0 and a != hero:
 						v.add_child(_button("%s 쥐여 주기 (%d개)" % [WEAPONS[w]["name"], int(rack[w])], give.bind(a, w)))
@@ -2478,7 +2999,7 @@ func _draw_menu(kind: String, i: int) -> void:
 				v.add_child(_label("시험판에서 고칠 수 있는 것은 여기까지다.", 12))
 			if car_hp < 99.0 and not _has_task("dent", 0):
 				_order_button(v, "찌그러진 곳 펴기", CAR_FIX, "dent", 0)
-	if kind != "person" and not at_hand(kind, i):
+	if kind != "person" and kind != "build" and not at_hand(kind, i):
 		var far := _label("가는 중… 가까이 가야 일할 수 있다", 12, Color(1.0, 0.72, 0.45))
 		v.add_child(far)
 		v.move_child(far, 1)
@@ -2570,8 +3091,11 @@ func _play_bot(delta: float) -> void:
 			set_guard(a, true)
 		if int(rack["crossbow"]) > 0 and a.weapon != "crossbow":
 			give(a, "crossbow")
-		if a.weapon == "crossbow" and towers[1] and a.guard and a.post != 101:
-			post_to(a, 101)
+		if a.weapon == "crossbow" and towers[0] and a.guard and a.post != 100:
+			post_to(a, 100)
+		if armors > 0 and not a.armor:
+			armors -= 1
+			a.armor = true
 	for f in foes:                             # fire where they crowd
 		var crowd := 0
 		for o in foes:
@@ -2580,7 +3104,10 @@ func _play_bot(delta: float) -> void:
 		if crowd >= 4 and int(stock["fire"]) > 0 and throws.is_empty() and fires.is_empty():
 			_throw(Vector2(f.position.x, 652))
 			break
-	if hero.down or hero.moving():
+	if hero.down or hero.moving() or hero.care != "":
+		return
+	if foes.is_empty() and _want_care(hero) != "":
+		_look_after()
 		return
 	if not _job_here().is_empty():
 		return
@@ -2588,7 +3115,7 @@ func _play_bot(delta: float) -> void:
 		_lead_to(_place(tasks[0]["kind"], int(tasks[0]["i"])))
 		return
 	for e in foes:
-		if e.goal < 0 and hero.hp > 30.0:
+		if e.goal < 0 and hero.hp > 40.0:
 			_target = e
 			return
 	var worst := -1
@@ -2603,9 +3130,22 @@ func _play_bot(delta: float) -> void:
 	if hour < DUSK:
 		if _want("car", 0) or (car_hp < 60.0 and _want("dent", 0)):
 			return
-		if not towers[1] and _want("tower", 1):
+		if _want("fac", 0) or _bot_put("rain", Vector2(6, 478)) or _want("fac", 2):
 			return
-		if int(rack["crossbow"]) == 0 and _bow() == null and not _has_task("make", 4) and _want("make", 4):
+		for i in facs.size():
+			if not facs[i].fixed and _want("fac", i):
+				return
+		if _bot_put("tower", Vector2(540, TOWER_Y)) or (tower_at[0] != NOWHERE and _want("tower", 0)):
+			return
+		if _want("fac", 3) or _want("fac", 4) or (not plans.is_empty() and _want("fac", 1)):
+			return
+		for k in range(4, CRAFT.size()):
+			var skip: bool = (CRAFT[k]["id"] == "crossbow" and (_bow() != null or int(rack["crossbow"]) > 0)) or (CRAFT[k]["id"] == "armor" and armors > 0) or _has_task("make", k)
+			if not skip and _want("make", k):
+				return
+		if int(stock["wood"]) > 8 and (_bot_put("garden", Vector2(80, 454)) or _bot_put("shelf", Vector2(16, 188)) or _want("fac", 5) or _want("fac", 6)):
+			return
+		if car_stage > 0 and int(stock["parts"]) > 4 and _bot_put("comms", Vector2(622, 524)):
 			return
 		if int(stock["fire"]) < 3 and int(stock["cloth"]) > 1 and not _has_task("make", 1) and _want("make", 1):
 			return
@@ -2623,6 +3163,11 @@ func _play_bot(delta: float) -> void:
 				return
 	if not foes.is_empty() and not hero.guard:
 		set_guard(hero, true)
+
+
+func _bot_put(kind: String, at: Vector2) -> bool:
+	var cost: Dictionary = TOWER_COST if kind == "tower" else YardFacility.KINDS[kind]["cost"]
+	return count(kind) == 0 and can_pay(cost) and put(kind, ghost_at(kind, at + Vector2(40, -10)) if kind == "tower" else at)
 
 
 ## A bot's wish: walk there first, then order.

@@ -27,6 +27,11 @@ var food := randf_range(0.7, 0.95)
 var water := randf_range(0.7, 0.95)
 var trip := false            # on an expedition, from the moment they set out
 var away := false            # out of sight
+var care := ""               # off duty: "eat", "drink" or "rest"
+var care_t := 0.0
+var armor := false           # wears the padded suit
+var fighting := false        # off duty but cornered
+var prize := {}              # infected: what it is out to smash
 var asleep := false          # lying in bed
 var heal_at := 0.0           # hurt in bed until this hour
 var old_post := -1           # where to go back on guard after a trip
@@ -168,7 +173,7 @@ func _show() -> void:
 func _hold(a: String, f: int, flip: bool) -> void:
 	if _held == null or weapon == "hammer":
 		return
-	_held.visible = (guard or trip) and not down and _hands.has(a) and not a.ends_with("back") and a != "throw_front"
+	_held.visible = (guard or trip or fighting) and not (asleep and not moving()) and not down and _hands.has(a) and not a.ends_with("back") and a != "throw_front"
 	if not _held.visible:
 		return
 	var hand: Dictionary = _hands[a][f]["right"]

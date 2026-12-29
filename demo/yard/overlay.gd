@@ -5,6 +5,12 @@ extends Node2D
 var yard: Yard
 
 
+var _ghost := ""
+var _ghost_at := Vector2.ZERO
+var _ghost_ok := false
+var _pic: Texture2D                      # kept, or it is gone before it is drawn
+
+
 func _process(_delta: float) -> void:
 	queue_redraw()
 
@@ -24,16 +30,15 @@ func _word(at: Vector2, s: String, col: Color) -> void:
 func _draw() -> void:
 	if yard == null:
 		return
-	if not yard.is_night():
-		for i in Yard.TOWERS.size():
-			if not yard.towers[i]:          # where a tower can go
-				var at := Yard.TOWERS[i]
-				for k in 8:
-					draw_rect(Rect2(at.x - 44 + k * 11, at.y - 88, 6, 1), Color(1, 0.92, 0.7, 0.45))
-					draw_rect(Rect2(at.x - 44 + k * 11, at.y - 2, 6, 1), Color(1, 0.92, 0.7, 0.45))
-					draw_rect(Rect2(at.x - 44, at.y - 88 + k * 11, 1, 6), Color(1, 0.92, 0.7, 0.45))
-					draw_rect(Rect2(at.x + 43, at.y - 88 + k * 11, 1, 6), Color(1, 0.92, 0.7, 0.45))
-				draw_string(ThemeDB.fallback_font, at + Vector2(-44, -40), "망루 자리", HORIZONTAL_ALIGNMENT_CENTER, 88, 12, Color(1, 0.94, 0.78, 0.7))
+	if yard.placing != "":                   # the ghost under the mouse
+		var at := yard.ghost_at(yard.placing, yard.mouse)
+		var tower := yard.placing == "tower"
+		_pic = load("res://art/yard/defense/tower_back.png") if tower else YardFacility.picture(yard.placing, YardFacility.READY, 1)
+		if at != _ghost_at or yard.placing != _ghost:
+			_ghost_at = at
+			_ghost = yard.placing
+			_ghost_ok = yard.can_put(_ghost, at)
+		draw_texture(_pic, at + (Vector2(-48, -138) if tower else Vector2(0, 4 - _pic.get_height())), Color(0.7, 1.0, 0.7, 0.75) if _ghost_ok else Color(1.0, 0.4, 0.35, 0.7))
 	var prey := yard.target_mark()
 	if prey.size.x > 0.0:                    # who the hero is after
 		var m := prey.get_center() + Vector2(0, 40)
