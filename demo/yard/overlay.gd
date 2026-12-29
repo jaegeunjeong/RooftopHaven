@@ -27,6 +27,12 @@ func _draw() -> void:
 					draw_rect(Rect2(at.x - 44, at.y - 88 + k * 11, 1, 6), Color(1, 0.92, 0.7, 0.45))
 					draw_rect(Rect2(at.x + 43, at.y - 88 + k * 11, 1, 6), Color(1, 0.92, 0.7, 0.45))
 				draw_string(ThemeDB.fallback_font, at + Vector2(-44, -40), "망루 자리", HORIZONTAL_ALIGNMENT_CENTER, 88, 12, Color(1, 0.94, 0.78, 0.7))
+	var go := yard.goal_mark()
+	if go.x >= 0.0:                          # where the hero is headed
+		var k := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.008)
+		draw_set_transform(go, 0.0, Vector2(1.0, 0.5))
+		draw_arc(Vector2.ZERO, 9.0 + k * 3.0, 0.0, TAU, 20, Color(1.0, 0.9, 0.6, 0.85), 2.0)
+		draw_set_transform(Vector2.ZERO)
 	for e in yard.foes:
 		if e.hp < e.max_hp:
 			_bar(e.position + Vector2(0, -90), 24.0, e.hp / e.max_hp, Color(0.8, 0.3, 0.24))

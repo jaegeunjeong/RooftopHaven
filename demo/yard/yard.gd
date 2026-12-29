@@ -102,6 +102,15 @@ const CALLS: Array[Dictionary] = [
 const TOWERS: Array[Vector2] = [Vector2(180, 568), Vector2(540, 568), Vector2(780, 568)]
 const LIFT := 72.0
 const BENCH := Vector2(172, 184)
+## Where feet cannot go: walls, furniture, the truck, the fence. Feet areas, not whole pictures.
+const CELL := 10
+const SOLID: Array[Rect2] = [
+	Rect2(0, 0, 722, 200), Rect2(0, 200, 14, 184), Rect2(702, 0, 32, 384),                 # garage walls and the back row
+	Rect2(0, 340, 272, 44), Rect2(434, 340, 288, 44), Rect2(14, 294, 250, 46), Rect2(440, 294, 250, 46),   # front wall, beds
+	Rect2(734, 0, 226, 278), Rect2(950, 278, 10, 420), Rect2(0, 384, 10, 316),               # truck, outer walls
+	Rect2(8, 442, 76, 40), Rect2(82, 416, 124, 40), Rect2(82, 486, 124, 40), Rect2(646, 502, 48, 26),      # barrel, gardens, mast
+	Rect2(0, 592, 960, 108),                                                             # fence and road
+]
 const DAY := Color(1.0, 0.97, 0.90)
 const EVENING := Color(0.86, 0.62, 0.48)
 const NIGHT := Color(0.46, 0.49, 0.62)
@@ -211,7 +220,16 @@ var _rng := RandomNumberGenerator.new()
 var _sort := Node2D.new()
 var _cam := Camera2D.new()
 var _cam_y := 0.0
-var _zoom := 1.0
+var _zoom := 1.5
+var _follow := true                      # the view stays on the hero until the player looks elsewhere
+var _far_zoom := 0.0                     # what to go back to after a raid
+var _grid := AStarGrid2D.new()
+var _lead := false                       # the player is walking the hero: jobs wait
+var _lead_idle := 0.0
+var _steer := false                      # the mouse button is held on the ground
+var _goal_at := Vector2(-1, -1)          # where the hero was sent, for the mark on the ground
+var _resume: Button
+var _pointer := Vector2(480, 270)       # the mouse on the screen
 var _dragging := false
 var _tint := CanvasModulate.new()
 var _lamps: Array[PointLight2D] = []
@@ -308,8 +326,11 @@ func _ready() -> void:
 			[Vector2(225, 105), 0.9, 130.0], [Vector2(458, 158), 1.0, 170.0], [Vector2(934, 212), 0.5, 80.0]]:
 		_lamp(l[0], l[1], l[2])
 	add_child(_cam)
-	_cam.position = Vector2(480, 0)
+	_cam.position = Vector2(400, 200)
+	_cam.zoom = Vector2(_zoom, _zoom)
 	_cam_y = 242.0
+	get_window().content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS     # 1.5x stays sharp on a big window
+	_block()
 	var over := CanvasLayer.new()
 	over.follow_viewport_enabled = true
 	add_child(over)
@@ -320,7 +341,7 @@ func _ready() -> void:
 	screens.layer = 8
 	screens.yard = self
 	_build_ui()
-	_say("울타리, 작업대, 사람, 차를 누르면 할 일이 뜹니다.", 9.0)
+	_say("바닥을 누르면 걸어간다. 울타리, 작업대, 사람, 차를 누르면 할 일이 뜬다.", 9.0)
 	screens.morning.call_deferred("첫째 날 아침", ["버려진 정비소에 고장 난 트럭이 한 대 있다. 고치면 이 도시를 떠날 수 있다.",
 			"낮에는 동료를 보내 재료를 구하고, 나는 만들고 짓는다. 해가 지면 경비를 세운다.",
 			"이 근처는 매일 습격당하지는 않는다. 닷새를 버티면서 트럭을 고치자."] as Array[String], "어디로 보낼지 보기", func() -> void:
@@ -839,28 +860,90 @@ func _in_garage(p: Vector2) -> bool:
 	return p.x < 716.0 and p.y < 362.0
 
 
+## Marks the ground nobody can stand on. Again whenever a tower goes up.
+func _block() -> void:
+	_grid.region = Rect2i(0, 0, 96, 70)
+	_grid.cell_size = Vector2(CELL, CELL)
+	_grid.offset = Vector2(CELL, CELL) / 2.0
+	_grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+	_grid.update()
+	var solid := SOLID.duplicate()
+	for i in TOWERS.size():
+		if towers[i]:
+			solid.append(Rect2(TOWERS[i] + Vector2(-38, -20), Vector2(76, 24)))
+	for x in 96:
+		for y in 70:
+			var c := Vector2(x + 0.5, y + 0.5) * CELL
+			for q: Rect2 in solid:
+				if q.has_point(c):
+					_grid.set_point_solid(Vector2i(x, y))
+					break
+
+
+func _free(p: Vector2) -> bool:
+	var c := Vector2i(p / CELL).clamp(Vector2i.ZERO, Vector2i(95, 69))
+	return not _grid.is_point_solid(c)
+
+
+## The nearest ground one can stand on.
+func _open_cell(p: Vector2) -> Vector2i:
+	var best := Vector2i(35, 45)
+	var near := 1e9
+	for x in 96:
+		for y in 70:
+			if not _grid.is_point_solid(Vector2i(x, y)):
+				var d := (Vector2(x + 0.5, y + 0.5) * CELL).distance_squared_to(p)
+				if d < near:
+					near = d
+					best = Vector2i(x, y)
+	return best
+
+
+func _clear(a: Vector2, b: Vector2) -> bool:
+	var n := ceili(a.distance_to(b) / 4.0)
+	for i in n + 1:
+		if not _free(a.lerp(b, float(i) / maxf(1.0, n))):
+			return false
+	return true
+
+
+## Round the furniture and through the door. The end may be on something (a bed, a tower): the last step goes straight.
 func _route(from: Vector2, to: Vector2) -> Array[Vector2]:
+	var pts: Array[Vector2] = [from]
+	if not (_free(from) and _free(to) and _clear(from, to)):
+		pts.append_array(_grid.get_point_path(_open_cell(from), _open_cell(to)))
+	pts.append(to)
 	var out: Array[Vector2] = []
-	var a_in := _in_garage(from)
-	var b_in := _in_garage(to)
-	if a_in and from.y < 215.0:
-		out.append(Vector2(from.x, 224))
-	if a_in != b_in:
-		var door: Array[Vector2] = [Vector2(350, 230), Vector2(350, 392)]
-		var far := Vector2(760, 392)               # the truck stands round the corner
-		if b_in:
-			door.reverse()
-			if from.y < 380.0:
-				out.append(far)
-		out.append_array(door)
-		if a_in and to.y < 380.0:
-			out.append(far)
-	if b_in and to.y < 215.0:
-		out.append(Vector2(to.x, 224))
-	if not a_in and not b_in and (from.y < 380.0) != (to.y < 380.0):
-		out.append(Vector2(760, 392))
-	out.append(to)
+	var k := 0
+	while k < pts.size() - 1:                    # skip every corner that can be cut
+		var next := k + 1
+		for j in range(pts.size() - 1, k + 1, -1):
+			if _clear(pts[k], pts[j]):
+				next = j
+				break
+		k = next
+		out.append(pts[k])
 	return out
+
+
+## The player sends the hero somewhere: jobs wait, the view comes along.
+func _lead_to(p: Vector2) -> void:
+	if hero.down or ended:
+		return
+	var at := p if _free(p) else (Vector2(_open_cell(p)) + Vector2(0.5, 0.5)) * CELL
+	_lead = true
+	_lead_idle = 0.0
+	_follow = true
+	_goal_at = at
+	hero.asleep = false
+	hero.hammer = ""
+	if hero.position.distance_to(at) > 4.0:
+		hero.path = _route(hero.position, at)
+
+
+func _back_to_work() -> void:
+	_lead = false
+	_goal_at = Vector2(-1, -1)
 
 
 func _walk(a: YardActor, to: Vector2) -> void:
@@ -931,6 +1014,7 @@ func order(kind: String, i: int, id: String = "") -> bool:
 		tasks.insert(1, t)               # at night mending jumps the queue
 	else:
 		tasks.append(t)
+	_back_to_work()
 	return true
 
 
@@ -979,9 +1063,20 @@ func _task_name(t: Dictionary) -> String:
 func _work(delta: float) -> void:
 	hero.hammer = ""
 	hero.running = not foes.is_empty()          # in a raid there is no time to stroll
+	if _lead and hero.moving() and hero.position.distance_to(_goal_at) > 90.0:
+		hero.running = true
 	hero.speed = 132.0 if hero.running else 92.0
 	if hero.down:
 		return
+	if _lead:                                  # where the player put them; back to work on their own once it is calm
+		if hero.moving():
+			_lead_idle = 0.0
+			return
+		_goal_at = Vector2(-1, -1)
+		_lead_idle += delta
+		if not foes.is_empty() or _lead_idle < (2.0 if not tasks.is_empty() else 10.0):
+			return
+		_lead = false
 	if tasks.is_empty():
 		# nothing to do and something got in: the hero cannot fight, so back into the garage
 		if not foes.is_empty() and not _in_garage(hero.position) and not hero.moving():
@@ -1058,6 +1153,7 @@ func _work(delta: float) -> void:
 			_tower_art[i].texture = load(ART + "defense/tower_back.png")
 			_rails[i].visible = true
 			_hang_lamp(i)
+			_block()
 			_say("망루가 섰습니다. 누르면 사람을 올릴 수 있습니다.")
 		"trap":
 			if t["id"] == "lure":
@@ -1307,6 +1403,7 @@ func _throw(at: Vector2) -> void:
 			by = a
 	stock["fire"] = int(stock["fire"]) - 1
 	by.play("throw_front", 0.6)
+	_follow = true
 	throws.append({"from": by.position + Vector2(0, -60 - by.lift), "to": at, "t": 0.0})
 
 
@@ -1461,12 +1558,17 @@ func _spawn(delta: float) -> void:
 				_set_speed(1.0)
 			for a in people:
 				a.asleep = a.asleep and a.down
-			_go_to(478.0, _sides[_wave - 1])
+			if _far_zoom == 0.0 and _zoom > 1.0:      # step back to see the whole fence
+				_far_zoom = _zoom
+				_zoom = 1.0
 			_say("길에서 감염체가 온다!", 6.0)
 	var had := not foes.is_empty()
 	for e in foes.duplicate():
 		_foe_turn(e, delta)
 	if had and foes.is_empty():
+		if _far_zoom > 0.0:
+			_zoom = _far_zoom
+			_far_zoom = 0.0
 		_say("모두 물리쳤다. 또 올지도 모른다." if _wave < _raid.size() else "모두 물리쳤다. 이제 조용하다.", 7.0)
 
 
@@ -1708,18 +1810,33 @@ func _finish(won: bool, why: String) -> void:
 
 # ------------------------------------------------------------------ camera and mouse
 
+## Holding the button keeps the hero coming after the mouse.
+func _keep_leading() -> void:
+	if _steer and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or screens.open:
+		_steer = false
+	if _steer:
+		var at := _world_at(_pointer)
+		if at.distance_to(_goal_at) > 14.0:
+			_lead_to(at)
+
+
 func _camera(delta: float) -> void:
+	_keep_leading()
 	var dir := 0.0
 	if Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP):
 		dir -= 1.0
 	if Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN):
 		dir += 1.0
-	if _bot == "" and get_window().has_focus() and dir == 0.0:
-		var m := get_viewport().get_mouse_position()
-		if m.y <= 3.0:
-			dir = -1.0
-		elif m.y >= 537.0:
-			dir = 1.0
+	var across := 0.0
+	if Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT):
+		across -= 1.0
+	if Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT):
+		across += 1.0
+	if dir != 0.0 or across != 0.0:
+		_follow = false
+	if _follow:                                 # the middle of what the side panel leaves free
+		_cam_x = hero.position.x - _side.wide() / 2.0 / _zoom
+		_cam_y = hero.position.y - 40.0 + (BOTTOM - TOP) / 2.0 / _zoom
 	_cam_y += dir * 420.0 * delta / _zoom
 	var z := move_toward(_cam.zoom.x, _zoom, delta * 6.0)
 	_cam.zoom = Vector2(z, z)
@@ -1728,28 +1845,29 @@ func _camera(delta: float) -> void:
 	var hi := 700.0 - (270.0 - BOTTOM) / _zoom
 	_cam_y = clampf(_cam_y, lo, hi)
 	var half := 480.0 / _zoom
-	var across := 0.0                        # the map slides under the side panel: it can show either end
-	if Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT):
-		across -= 1.0
-	if Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT):
-		across += 1.0
-	if _bot == "" and get_window().has_focus() and across == 0.0:
-		var mx := get_viewport().get_mouse_position().x
-		across = -1.0 if mx <= 3.0 else (1.0 if mx >= 957.0 else 0.0)
 	_cam_x = clampf(_cam_x + across * 420.0 * delta / _zoom, half - _side.wide() / _zoom, 960.0 - half)
-	_cam.position = Vector2(lerpf(_cam.position.x, _cam_x, 1.0 - exp(-delta * 12.0)), lerpf(_cam.position.y, _cam_y, 1.0 - exp(-delta * 12.0)))
+	_cam.position = _cam.position.lerp(Vector2(_cam_x, _cam_y), 1.0 - exp(-delta * 7.0))
 
 
 ## Look there; with an x, slide sideways just enough to bring it out from under the panel.
+func goal_mark() -> Vector2:
+	return _goal_at
+
+
 func _go_to(y: float, x: float = -1.0) -> void:
+	_follow = false
 	_cam_y = y
 	if x >= 0.0:
-		_cam_x = clampf(_cam_x, x - 330.0, x + 480.0 - _side.wide() - 110.0)
+		var half := 480.0 / _zoom
+		_cam_x = clampf(_cam_x, x - half + 110.0 / _zoom, x + half - (_side.wide() + 110.0) / _zoom)
 
 
 func pick_person(i: int) -> void:
 	var a := people[i]
 	if not a.visible or screens.open:
+		return
+	if i == 0:
+		_follow = true
 		return
 	_go_to(a.position.y - 20.0, a.position.x)
 	if i > 0:
@@ -1764,22 +1882,27 @@ func _world_at(p: Vector2) -> Vector2:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
+		_pointer = mb.position
 		if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed:
 			_click(_world_at(mb.position))
+		elif mb.button_index == MOUSE_BUTTON_LEFT:
+			_steer = false
 		elif mb.button_index == MOUSE_BUTTON_RIGHT or mb.button_index == MOUSE_BUTTON_MIDDLE:
 			_dragging = mb.pressed
 			aiming = false
 			if mb.pressed:
 				_close_menu()
 		elif mb.pressed and mb.button_index == MOUSE_BUTTON_WHEEL_UP:
-			_zoom = 2.0
-			_cam_x = _world_at(mb.position).x
-			_cam_y = _world_at(mb.position).y
+			_zoom = minf(2.0, _zoom + 0.5)
+			_far_zoom = 0.0
 		elif mb.pressed and mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			_zoom = 1.0
+			_zoom = maxf(1.0, _zoom - 0.5)
+			_far_zoom = 0.0
 	elif event is InputEventMouseMotion:
 		var mm := event as InputEventMouseMotion
+		_pointer = mm.position
 		if _dragging:
+			_follow = false
 			_cam_y -= mm.relative.y / _zoom
 			_cam_x -= mm.relative.x / _zoom
 		mouse = _world_at(mm.position)
@@ -1790,7 +1913,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventKey and event.pressed and not event.echo:
 		match (event as InputEventKey).keycode:
 			KEY_SPACE:
-				_go_to(hero.position.y - 20.0, hero.position.x)
+				_follow = true
 			KEY_TAB:
 				_side_fold()
 			KEY_R:
@@ -1860,6 +1983,9 @@ func _click(p: Vector2) -> void:
 	var t := _thing_at(p)
 	if t.is_empty() or ended or screens.open:
 		_close_menu()
+		if not ended and not screens.open:
+			_steer = true
+			_lead_to(p)
 		return
 	_picked = t
 	_menu_key = ""
@@ -1918,10 +2044,13 @@ func _build_ui() -> void:
 	_side = YardSidebar.new()
 	_side.yard = self
 	_ui.add_child(_side)
-	_cam_x = 480.0 - YardSidebar.WIDE
 	_drop_button = _button("일 비우기", _drop_tasks, 12)
 	_drop_button.position = Vector2(72, TOP + 428)
 	_ui.add_child(_drop_button)
+	_resume = _button("이어서", _back_to_work, 12)
+	_resume.tooltip_text = "멈춘 일을 다시 한다"
+	_resume.position = Vector2(4, TOP + 428)
+	_ui.add_child(_resume)
 	var folder := _button("접기", _side_fold, 12)
 	folder.position = Vector2(4, TOP + 428)
 	folder.tooltip_text = "Tab"
@@ -1985,6 +2114,8 @@ func _refresh_ui(delta: float) -> void:
 		if RARE.has(k):
 			(l.get_parent() as Control).visible = int(stock[k]) > 0
 	_drop_button.visible = not tasks.is_empty() and not _side.folded
+	_resume.visible = _lead and not tasks.is_empty() and not _side.folded
+	_folder.visible = not _resume.visible
 	_throw_button.disabled = int(stock["fire"]) <= 0
 	_throw_button.visible = is_night()
 	_trip_button.visible = not is_night()
@@ -2000,8 +2131,10 @@ func doing_lines(a: YardActor) -> Array[String]:
 		return ["쓰러졌다" if a.heal_at <= 0.0 else "누워 있음", "" if a.heal_at <= 0.0 else ("내일 일어남" if a.heal_at >= 24.0 else clock_text(a.heal_at) + " 일어남")]
 	if a == hero:
 		if tasks.is_empty():
-			return ["자는 중" if a.asleep else "쉬는 중", ""]
+			return ["자는 중" if a.asleep else ("가는 중" if a.moving() else "쉬는 중"), ""]
 		var t := tasks[0]
+		if _lead:
+			return ["가는 중" if a.moving() else "기다리는 중", "멈춘 일 %d개" % tasks.size()]
 		return ["%d%% %s" % [int(100.0 * (1.0 - float(t["left"]) / float(t["total"]))), _task_name(t)], "다음 일 %d개" % (tasks.size() - 1) if tasks.size() > 1 else ""]
 	for t in trips:
 		if (t["who"] as Array).has(a):
