@@ -284,6 +284,7 @@ func returned(t: Dictionary, loot: Dictionary, notes: Array[String], plan: Strin
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 8)
 		paper.add_child(row)
+		_picture(row, load("res://art/items/blueprint.png"))
 		_picture(row, load("res://art/items/%s.png" % Yard.PLANS[plan]["icon"])).modulate = Color(0.75, 0.9, 1.0)
 		_text(row, "설계도: %s\n%s" % [Yard.PLANS[plan]["name"], Yard.PLANS[plan]["info"]], 12, Color(0.86, 0.94, 1.0), 264)
 	for n in notes:

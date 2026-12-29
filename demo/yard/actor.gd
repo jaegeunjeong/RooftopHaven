@@ -171,9 +171,9 @@ func _show() -> void:
 
 
 func _hold(a: String, f: int, flip: bool) -> void:
-	if _held == null or weapon == "hammer":
+	if _held == null:
 		return
-	_held.visible = (guard or trip or fighting) and not (asleep and not moving()) and not down and _hands.has(a) and not a.ends_with("back") and a != "throw_front"
+	_held.visible = (guard or trip or fighting) and not (asleep and not moving()) and not down and a != hammer and _hands.has(a) and not a.ends_with("back") and a != "throw_front"
 	if not _held.visible:
 		return
 	var hand: Dictionary = _hands[a][f]["right"]

@@ -48,9 +48,9 @@ const CRAFT: Array[Dictionary] = [
 	{"id": "crossbow", "at": "bench2", "plan": "crossbow", "name": "석궁과 볼트 8개", "cost": {"wood": 2, "scrap": 2, "rope": 1}, "secs": 9.0, "info": "멀리서 쏜다. 볼트가 든다"},
 	{"id": "cans", "at": "bench", "once": true, "name": "깡통 경보기", "cost": {"scrap": 1, "rope": 1}, "secs": 5.0, "info": "언제 어느 쪽으로 몇 명이 오는지 안다"},
 	{"id": "armor", "at": "bench2", "plan": "armor", "name": "누빈 작업복", "cost": {"cloth": 3, "rope": 1}, "secs": 9.0, "info": "입은 사람은 35% 덜 다친다"},
-	{"id": "steel", "at": "bench2", "plan": "steel", "once": true, "name": "강철 망치", "cost": {"scrap": 4, "parts": 1}, "secs": 10.0, "info": "기술자의 공격력 12 → 20"},
+	{"id": "steel", "at": "bench2", "plan": "steel", "once": true, "name": "강철 망치", "cost": {"scrap": 4, "parts": 1}, "secs": 10.0, "info": "망치의 공격력 12 → 20"},
 	{"id": "tips", "at": "bench2", "plan": "tips", "once": true, "name": "쇠촉 틀", "cost": {"scrap": 3, "parts": 1}, "secs": 9.0, "info": "볼트의 공격력 17 → 24"},
-	{"id": "edge", "at": "bench2", "plan": "edge", "once": true, "name": "숫돌 바퀴", "cost": {"scrap": 3, "wood": 1}, "secs": 9.0, "info": "동료의 근접 무기가 25% 강해진다"},
+	{"id": "edge", "at": "bench2", "plan": "edge", "once": true, "name": "숫돌 바퀴", "cost": {"scrap": 3, "wood": 1}, "secs": 9.0, "info": "망치를 뺀 근접 무기가 25% 강해진다"},
 	{"id": "filter", "at": "bench2", "plan": "filter", "once": true, "name": "정수 필터", "cost": {"cloth": 1, "parts": 1}, "secs": 8.0, "info": "빗물통마다 물 +2"},
 ]
 ## Blueprints: found on expeditions, in any order. Each opens something new.
@@ -59,7 +59,7 @@ const PLANS := {
 	"armor": {"name": "누빈 작업복", "icon": "padded_workwear", "info": "기계 작업대에서 몸을 지키는 옷을 만들 수 있다"},
 	"steel": {"name": "강철 망치", "icon": "hammer", "info": "기계 작업대에서 기술자의 망치를 강화할 수 있다"},
 	"tips": {"name": "쇠촉 틀", "icon": "bolts", "info": "기계 작업대에서 볼트를 더 아프게 만들 수 있다"},
-	"edge": {"name": "숫돌 바퀴", "icon": "hatchet", "info": "기계 작업대에서 동료의 무기 날을 세울 수 있다"},
+	"edge": {"name": "숫돌 바퀴", "icon": "hatchet", "info": "기계 작업대에서 무기 날을 세울 수 있다"},
 	"filter": {"name": "정수 필터", "icon": "water_filter", "info": "기계 작업대에서 빗물통을 강화할 수 있다"},
 	"wire": {"name": "철조망 울타리", "icon": "spike_trap", "info": "철판 울타리에 철조망을 두를 수 있다"},
 	"lure": {"name": "라디오 미끼", "icon": "radio_lure", "info": "울타리에 감염체를 꾀는 라디오를 달 수 있다"},
@@ -222,6 +222,8 @@ var _nagged := false
 var _left_dawn := false
 var _night_kills := 0
 var _night_broken := 0
+var _wreck_x := 0.0
+var _wrecks: Array[Sprite2D] = []
 var _smashed := 0                        # equipment broken last night
 var _car_art: Sprite2D
 var _car_glow: Sprite2D
@@ -233,7 +235,7 @@ var _folder: Button
 var _cam_x := 480.0
 var _skip: Button
 var _drop_button: Button
-var rack := {"bat": 0, "pipe": 0, "hatchet": 0, "spear": 0, "crossbow": 0}
+var rack := {"hammer": 0, "bat": 0, "pipe": 0, "hatchet": 0, "spear": 0, "crossbow": 0}
 var cans := false
 var aiming := false
 var mouse := Vector2.ZERO
@@ -361,7 +363,7 @@ func _ready() -> void:
 		_cans_art.add_child(c)
 	_sort.add_child(_cans_art)
 	hero = _person("hero", "기술자", HERO, Vector2(200, 230))
-	hero.weapon = "hammer"
+	hero.arm("hammer")
 	hero.max_hp = 80.0
 	hero.hp = 80.0
 	for who: String in FOLK:
@@ -549,6 +551,7 @@ func _next_day() -> void:
 			a.asleep = false
 			a.care = ""
 	day += 1
+	_sweep()
 	_plan_night()
 	var goal := "트럭에 달 바퀴는 폐차장에 있다." if car_stage == 0 and int(stock["tire"]) == 0 else (
 			"바퀴가 있다. 트럭을 고치자." if car_stage == 0 else ("이제 배터리가 필요하다." if car_stage == 1 and int(stock["battery"]) == 0 else ""))
@@ -1038,6 +1041,7 @@ func put(kind: String, at: Vector2) -> bool:
 	if kind == "tower":
 		var i := tower_at.find(NOWHERE)
 		tower_at[i] = at
+		_sweep(at.x)
 		_tower_art[i].position = at - Vector2(0, 2)
 		_tower_art[i].modulate.a = 0.42
 		_rails[i].position = at + Vector2(0, 2)
@@ -1633,8 +1637,11 @@ func _work(delta: float) -> void:
 ## Only people on guard fight. Without a post they stand near the gate.
 ## The hero swings a hammer: at whoever the player clicked, or at anything that comes within reach.
 func _fight() -> bool:
+	hero.fighting = not foes.is_empty()       # weapon in hand while there is danger
 	if hero.guard:
 		return false
+	var bow := hero.weapon == "crossbow" and int(stock["bolts"]) > 0
+	var far := float(WEAPONS["crossbow"]["reach"])
 	if _target != null and not foes.has(_target):
 		_target = null
 	if _target != null:
@@ -1645,6 +1652,11 @@ func _fight() -> bool:
 		if _target.goal >= 0:                         # still outside: strike over the fence
 			spot = Vector2(clampf(_target.position.x, 24, 936), 580)
 			reach = 12.0
+		if bow and hero.position.distance_to(_target.position) < far - 20.0:
+			hero.path.clear()
+			if hero.cool <= 0.0:
+				_shoot(hero, far)
+			return true
 		if hero.position.distance_to(spot) > reach:
 			if hero.path.is_empty() or hero.path[-1].distance_to(spot) > 16.0:
 				hero.path = _route(hero.position, spot)
@@ -1657,6 +1669,11 @@ func _fight() -> bool:
 	if hero.moving() or hero.cool > 0.0:
 		return false
 	var busy := not _job_here().is_empty()
+	if bow and not busy:
+		var n := shots.size()
+		_shoot(hero, far)
+		if shots.size() > n:
+			return true
 	for e in foes:                                    # with work in hand, only what got inside counts
 		if (e.goal < 0 or not busy) and e.position.distance_to(hero.position) < 76.0:
 			_strike(hero)
@@ -1888,7 +1905,10 @@ func _strike(a: YardActor) -> void:
 	var w: Dictionary = WEAPONS[a.weapon]
 	var bow := a.weapon == "crossbow"       # out of bolts: swing it
 	var reach := 76.0 if bow else float(w["reach"])
-	for e in foes:
+	var near := foes.duplicate()
+	if a == hero and _target != null:         # the one that was clicked comes first
+		near.push_front(_target)
+	for e in near:
 		if absf(e.position.x - a.position.x) < reach and absf(e.position.y - a.position.y) < reach:
 			a.cool = (1.0 if bow else float(w["cool"])) * (1.0 + 0.45 * a.tired)
 			if absf(e.position.x - a.position.x) > absf(e.position.y - a.position.y) * 1.4:
@@ -1896,14 +1916,11 @@ func _strike(a: YardActor) -> void:
 			else:
 				a.face = "front" if e.position.y > a.position.y else "back"
 			var side := a.face == "right" or a.face == "left"
-			if a == hero:                             # no swings drawn for the hero yet: the hammer blow serves
-				a.face = "right" if e.position.x >= a.position.x else "left"
-				a.play("hammer_right", 0.5)
-			else: a.play("swing_right" if side else ("thrust_front" if a.weapon == "spear" else "swing_front"), 0.55)
+			a.play("swing_right" if side else ("thrust_front" if a.weapon == "spear" else "swing_front"), 0.55)
 			var dmg := 8.0 if bow else float(w["dmg"])
-			if a == hero and made.has("steel"):
-				dmg = 20.0
-			elif a != hero and made.has("edge"):
+			if a.weapon == "hammer":
+				dmg = 20.0 if made.has("steel") else dmg
+			elif made.has("edge"):
 				dmg *= 1.25
 			_hurt_foe(e, dmg * _might(a))
 			return
@@ -2215,9 +2232,11 @@ func _foe_turn(e: YardActor, _delta: float) -> void:
 			if tower_hp[i] <= 0.0:
 				_burst(tower_at[i] + Vector2(0, -60), Color(0.72, 0.56, 0.36), 26)
 				_quake = 5.0
+				_wreck_x = tower_at[i].x
 				_fell_tower(i)
 				_block()
 				_say("망루가 무너졌다!", 6.0)
+				_rubble(Vector2(_wreck_x, TOWER_Y))
 		"fac":
 			var x: YardFacility = e.prize["fac"]
 			_burst(e.position + Vector2(0, -50), Color(0.72, 0.56, 0.36), 3)
@@ -2226,6 +2245,25 @@ func _foe_turn(e: YardActor, _delta: float) -> void:
 				_quake = 3.0
 				_smashed += 1
 				_say("%s 부서졌다!" % _j(x.data()["name"], "이", "가"), 6.0)
+
+
+## What is left of a tower, until a new one stands there or two days pass.
+func _rubble(at: Vector2) -> void:
+	var s := Sprite2D.new()
+	s.texture = load(ART + "defense/tower_broken.png")
+	s.centered = false
+	s.offset = Vector2(-48, -136)
+	s.position = at - Vector2(0, 3)
+	s.set_meta("day", day)
+	_sort.add_child(s)
+	_wrecks.append(s)
+
+
+func _sweep(near_x: float = -999.0) -> void:
+	for s in _wrecks.duplicate():
+		if absf(s.position.x - near_x) < 100.0 or day - int(s.get_meta("day")) >= 2:
+			_wrecks.erase(s)
+			s.queue_free()
 
 
 func _worth(z: Dictionary) -> bool:
@@ -2986,7 +3024,7 @@ func _draw_menu(kind: String, i: int) -> void:
 						armors -= 1
 						a.armor = true))
 				for w: String in rack:
-					if int(rack[w]) > 0 and a != hero:
+					if int(rack[w]) > 0:
 						v.add_child(_button("%s 쥐여 주기 (%d개)" % [WEAPONS[w]["name"], int(rack[w])], give.bind(a, w)))
 		"car":
 			v.add_child(_label("고장 난 차 · " + _car_state(), 14, Color(0.98, 0.88, 0.62)))

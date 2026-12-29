@@ -86,11 +86,10 @@ static func picture(k: String, p_state: int, p_skin: int = 1, age: int = 0) -> T
 	var done := p_state == READY
 	match k:
 		"bench": return load(BENCH_ART + ("workbench" if done else "workbench_broken") + ".png")
-		"bed": return load(ART + ("bed_%d" % p_skin if done else "bed_building") + ".png")
-		"garden": return load(ART + ("garden_0" if not done or age <= 0 else ("garden_potato_1" if age == 1 else "garden_potato_2")) + ".png")
-		"shelf": return load(ART + ("shelf_1" if done else "shelf_0") + ".png")
-		"rain", "comms": return load(ART + k + ("" if done else "_broken") + ".png")
-	return load(ART + k + ("" if done else "_building") + ".png")
+		"bed": return load(ART + ("bed_%d" % p_skin if done else "bed_broken") + ".png")
+		"garden": return load(ART + ("garden_broken" if not done else "garden_0" if age <= 0 else ("garden_potato_1" if age == 1 else "garden_potato_2")) + ".png")
+		"shelf": return load(ART + ("shelf_1" if done else "shelf_broken") + ".png")
+	return load(ART + k + ("" if done else "_broken") + ".png")
 
 
 func look(day: int) -> void:
@@ -103,10 +102,9 @@ func look(day: int) -> void:
 	if _glow:
 		_glow.offset = _art.offset
 		_glow.visible = state == READY and not working
-	# broken things are dull and dirty; what is only marked out is a ghost
+	# what is only marked out is a ghost, what is half gone looks grimy
 	modulate = Color(1, 1, 1, 0.42) if state == PLAN and not working else Color.WHITE
-	_art.modulate = Color(0.62, 0.57, 0.52) if state == BROKEN and not working else (Color(0.86, 0.80, 0.76) if hp < float(data()["hp"]) * 0.5 and state == READY else Color.WHITE)
-	_art.rotation = 0.07 if state == BROKEN and kind == "shelf" and not working else 0.0
+	_art.modulate = Color(0.86, 0.80, 0.76) if hp < float(data()["hp"]) * 0.5 and state == READY else Color.WHITE
 
 
 func finish(day: int) -> void:
