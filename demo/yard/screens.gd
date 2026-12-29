@@ -204,7 +204,7 @@ func radio(t: Dictionary, ev: Dictionary) -> void:
 	_text(row, "“%s”" % ev["text"], 14, Color(0.95, 0.93, 0.88), 232)
 	for k in 2:
 		v.add_child(yard._button(String(ev["pick"][k]), _answer.bind(t, ev, k), 14))
-	_by_itself(func() -> void: _answer(t, ev, yard.bot_choice()), 3.5)
+	_by_itself(func() -> void: _answer(t, ev, 0 if ev["id"] == "meet" else yard.bot_choice()), 3.5)
 
 
 func _answer(t: Dictionary, ev: Dictionary, k: int) -> void:
@@ -215,6 +215,42 @@ func _answer(t: Dictionary, ev: Dictionary, k: int) -> void:
 	_text(v, "“%s”" % said, 14, Color(0.95, 0.93, 0.88), 320)
 	v.add_child(yard._button("알겠다", close, 14))
 	_by_itself(close, 2.0)
+
+
+## Someone calls for help from a place on the map.
+func signal_call(who: String, place: String) -> void:
+	_start()
+	var pl: Dictionary = Yard.PLACES[place]
+	var v := _box(Vector2(310, 70), Vector2(340, 0))
+	_text(v, "무전 · 모르는 목소리", 15, GOLD)
+	_picture(v, load(PLACES + "place_%s.png" % pl["icon"]))
+	_text(v, "“…들려요? %s에 숨어 있어요. 밖에 감염체가 있어서 혼자는 못 나가요. 오늘 안에 와 줄 수 있어요?”" % pl["name"], 14, Color(0.95, 0.93, 0.88), 320)
+	_text(v, "오늘 %s로 원정을 보내면 데려올 수 있다." % pl["name"], 12, SOFT, 320)
+	v.add_child(yard._button("알겠다", close, 14))
+	_by_itself(close, 3.0)
+
+
+## A stranger at the gate.
+func guest(who: String) -> void:
+	_start()
+	var f: Dictionary = Yard.FOLK[who]
+	var v := _box(Vector2(310, 120), Vector2(340, 0))
+	_text(v, "정문에 사람이 서 있다", 16, GOLD)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	v.add_child(row)
+	_picture(row, load(PEOPLE + who + "/idle_front.png"), Rect2(20, 4, 56, 86), 2.0)
+	var side := VBoxContainer.new()
+	row.add_child(side)
+	_text(side, "%s · %s" % [f["title"], Yard.WEAPONS[f["weapon"]]["name"]], 14, GOLD)
+	_text(side, "“불빛을 보고 왔어요. 여기 있어도 될까요? %s”" % f["says"], 14, Color(0.95, 0.93, 0.88), 200)
+	_text(side, "식구가 늘면 하루에 식량과 물이 1씩 더 든다. 지금 식량 %d, 물 %d." % [int(yard.stock["food"]), int(yard.stock["water"])], 12, SOFT, 200)
+	var pick := func(yes: bool) -> void:
+		close()
+		yard.let_in(yes)
+	v.add_child(yard._button("들어오게 한다", pick.bind(true), 14))
+	v.add_child(yard._button("돌려보낸다", pick.bind(false), 14))
+	_by_itself(pick.bind(true), 3.5)
 
 
 # ------------------------------------------------------------------ back home, and the morning

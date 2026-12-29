@@ -166,7 +166,7 @@ func _show() -> void:
 
 
 func _hold(a: String, f: int, flip: bool) -> void:
-	if _held == null:
+	if _held == null or weapon == "hammer":
 		return
 	_held.visible = (guard or trip) and not down and _hands.has(a) and not a.ends_with("back") and a != "throw_front"
 	if not _held.visible:

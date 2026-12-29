@@ -23,10 +23,6 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	position = Vector2(0, Yard.TOP)
-	for a in yard.people:
-		_faces.append(load(YardScreens.PEOPLE + a.who + "/idle_front.png"))
-		_was.append(a.hp)
-		_flash.append(0.0)
 	mouse_exited.connect(func() -> void: _hot = -1)
 	_fit()
 
@@ -45,7 +41,7 @@ func _fit() -> void:
 
 
 func _tall() -> float:
-	return 66.0 if folded else 100.0
+	return 66.0 if folded else (100.0 if yard.people.size() < 5 else 82.0)
 
 
 func _card(i: int) -> Rect2:
@@ -54,6 +50,11 @@ func _card(i: int) -> Rect2:
 
 func _process(delta: float) -> void:
 	_t += delta
+	while _faces.size() < yard.people.size():      # someone joined
+		var a := yard.people[_faces.size()]
+		_faces.append(load(YardScreens.PEOPLE + a.who + "/idle_front.png"))
+		_was.append(a.hp)
+		_flash.append(1.0 if _faces.size() > 2 else 0.0)
 	for i in yard.people.size():
 		var hp := yard.people[i].hp
 		if hp < _was[i] - 0.5:
@@ -79,7 +80,7 @@ func _gui_input(event: InputEvent) -> void:
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Color(0.07, 0.068, 0.072, 0.94))
 	draw_rect(Rect2(size.x - 1, 0, 1, size.y), Color(0.45, 0.36, 0.24))
-	for i in yard.people.size():
+	for i in _faces.size():
 		_draw_card(i, yard.people[i])
 
 
@@ -101,12 +102,13 @@ func _draw_card(i: int, a: YardActor) -> void:
 		return
 	var font := ThemeDB.fallback_font
 	var room := r.size.x - 47.0
-	draw_string(font, r.position + Vector2(44, 15), a.title, HORIZONTAL_ALIGNMENT_LEFT, room, 13, Color(0.98, 0.88, 0.62))
+	var tight := yard.people.size() > 4
+	draw_string(font, r.position + Vector2(44, 12 if tight else 15), a.title, HORIZONTAL_ALIGNMENT_LEFT, room, 13, Color(0.98, 0.88, 0.62))
 	var lines := yard.doing_lines(a)
 	for k in lines.size():
-		draw_string(font, r.position + Vector2(44, 28 + k * 12), _cut(font, lines[k], room), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, LOW if a.down else (INK if k == 0 else SOFT))
+		draw_string(font, r.position + Vector2(44, (24 if tight else 28) + k * (11 if tight else 12)), _cut(font, lines[k], room), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, LOW if a.down else (INK if k == 0 else SOFT))
 	for g in 4:
-		var y := r.position.y + 45 + g * 13
+		var y := r.position.y + (41 + g * 10 if tight else 45 + g * 13)
 		draw_string(font, Vector2(r.position.x + 5, y + 8), GAUGES[g][0], HORIZONTAL_ALIGNMENT_LEFT, -1, 10, LOW if float(gauges[g]) < 0.25 else SOFT)
 		_gauge(Rect2(r.position.x + 40, y + 1, r.size.x - 46, 6), gauges[g], GAUGES[g][1])
 
