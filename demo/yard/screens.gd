@@ -174,6 +174,7 @@ func city(pick: String = "") -> void:
 	var back := yard.hour + float(pl["hours"])
 	var late := back > Yard.DUSK
 	_text(v, "돌아오는 때: %s쯤%s" % [yard.clock_text(back), " (해가 진 뒤!)" if late else ""], 12, RED if late else SOFT)
+	_text(v, "통신탑이 있어 도중에 무전을 할 수 있다." if yard.fac("comms") else "통신탑이 없어 떠나면 연락이 안 된다. 원정대가 알아서 판단한다.", 11, SOFT, 272)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
 	v.add_child(row)
@@ -225,7 +226,7 @@ func signal_call(who: String, place: String) -> void:
 	_text(v, "무전 · 모르는 목소리", 15, GOLD)
 	_picture(v, load(PLACES + "place_%s.png" % pl["icon"]))
 	_text(v, "“…들려요? %s에 숨어 있어요. 밖에 감염체가 있어서 혼자는 못 나가요. 오늘 안에 와 줄 수 있어요?”" % pl["name"], 14, Color(0.95, 0.93, 0.88), 320)
-	_text(v, "오늘 %s로 원정을 보내면 데려올 수 있다." % pl["name"], 12, SOFT, 320)
+	_text(v, "오늘 %s 원정을 보내면 데려올 수 있다." % yard._j(pl["name"], "으로", "로"), 12, SOFT, 320)
 	v.add_child(yard._button("알겠다", close, 14))
 	_by_itself(close, 3.0)
 

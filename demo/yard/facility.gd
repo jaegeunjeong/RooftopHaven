@@ -15,7 +15,7 @@ const KINDS := {
 	"bench2": {"name": "기계 작업대", "mend": {"scrap": 4, "wood": 1}, "secs": 9.0, "hp": 60.0, "feet": Rect2(0, -16, 156, 32), "stand": Vector2(80, 0),
 			"info": "설계도로 새 장비를 만든다"},
 	"stove": {"name": "화로", "mend": {"scrap": 3}, "secs": 8.0, "hp": 60.0, "feet": Rect2(4, -16, 88, 32), "stand": Vector2(48, 4),
-			"info": "따뜻하게 먹으면 훨씬 든든하다"},
+			"info": "식량 하나로 거의 두 배 배부르다"},
 	"bed": {"name": "침대", "cost": {"wood": 3, "cloth": 1}, "mend": {"wood": 2, "cloth": 1}, "secs": 6.0, "hp": 40.0, "feet": Rect2(8, -38, 112, 40),
 			"out": false, "max": 5, "info": "바닥에서 자는 것보다 두 배 빨리 회복한다"},
 	"rain": {"name": "빗물통", "cost": {"wood": 3, "scrap": 1, "cloth": 1}, "mend": {"wood": 2}, "secs": 9.0, "hp": 40.0, "feet": Rect2(4, -34, 72, 36),
@@ -27,7 +27,7 @@ const KINDS := {
 	"clinic": {"name": "치료 침대", "cost": {"scrap": 3, "cloth": 2}, "mend": {"scrap": 1, "cloth": 1}, "secs": 9.0, "hp": 40.0, "feet": Rect2(10, -16, 124, 18),
 			"out": false, "max": 1, "info": "다친 사람이 빨리 낫는다"},
 	"comms": {"name": "통신탑", "cost": {"scrap": 4, "parts": 2}, "mend": {"scrap": 2}, "secs": 12.0, "hp": 50.0, "feet": Rect2(26, -20, 44, 22),
-			"out": true, "max": 1, "info": "습격을 미리 알고, 생존자를 만나기 쉽다"},
+			"out": true, "max": 1, "info": "원정대와 무전하고, 구조 신호와 습격 소식을 듣는다"},
 }
 
 var kind := ""

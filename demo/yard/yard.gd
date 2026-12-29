@@ -104,6 +104,7 @@ const MEND := {"cloth": 1}
 ## Everyone gets hungry and thirsty by the hour, more so on the road, and helps themselves at home.
 const NEED := 0.025
 const MEAL := 0.6
+const COLD := 0.45                       # a cold tin; a hot meal at the stove gives 0.85
 const RAIN := 2                          # water in the barrel every morning
 ## Where people can be sent: hours there and back, what one trip of two brings (least, most).
 const PLACES := {
@@ -691,9 +692,9 @@ func _care_spot(a: YardActor) -> Vector2:
 		"rest": return _bed(a)
 		"drink": x = fac("rain")
 		"eat": x = fac("stove")
-	if x == null:
-		x = fac("shelf")
-	return (x.stand if x else Vector2(560, 212)) + Vector2(people.find(a) * 7.0 - 14.0, 0)
+	if x == null:                            # nothing built for it: out of a tin or a bottle, right here
+		return a.position
+	return x.stand + Vector2(people.find(a) * 7.0 - 14.0, 0)
 
 
 ## Going to eat, drink or lie down. True while busy with it.
@@ -701,6 +702,9 @@ func _tend(a: YardActor, delta: float) -> bool:
 	if a.care == "":
 		return false
 	var at := _care_spot(a)
+	var here := at == a.position and a.care != "rest"
+	if here:
+		a.path.clear()
 	if a.position.distance_to(at) > 4.0:
 		a.asleep = false
 		a.care_t = 0.0
@@ -716,7 +720,7 @@ func _tend(a: YardActor, delta: float) -> bool:
 			a.asleep = false
 			a.care = ""
 		return a.care != ""
-	a.face = "back"
+	a.face = "front" if here else "back"
 	if a.care_t < 1.8:
 		return true
 	a.care_t = 0.0
@@ -725,12 +729,12 @@ func _tend(a: YardActor, delta: float) -> bool:
 		stock[what] = int(stock[what]) - 1
 		if a.care == "eat":
 			var warm := fac("stove") != null
-			a.food = minf(1.0, a.food + (0.85 if warm else MEAL))
+			a.food = minf(1.0, a.food + (0.85 if warm else COLD))
 			if warm:
 				a.hp = minf(a.max_hp, a.hp + 5.0)
 		else:
 			a.water = minf(1.0, a.water + MEAL)
-		bubbles.append({"at": a.position + Vector2(0, -92), "text": "후루룩" if a.care == "eat" else "꿀꺽", "left": 1.2, "loud": false})
+		bubbles.append({"at": a.position + Vector2(0, -92), "text": ("따뜻한 식사  식량 -1" if fac("stove") else "차가운 통조림  식량 -1") if a.care == "eat" else "물 -1", "left": 2.2, "loud": false})
 	a.care = ""
 	return false
 
@@ -749,6 +753,8 @@ func _plan_guest() -> void:
 	if _pool.is_empty() or people.size() > CREW_MAX or (day > 1 and _rng.randf() > (1.0 if fac("comms") else 0.75)):
 		return
 	var how: String = ["visit", "find", "signal"][_rng.randi() % (3 if day > 1 and day < DAYS else 2)]
+	if how == "signal" and fac("comms") == null:         # nobody can be heard without the tower
+		how = "visit"
 	_guest = {"who": _pool[_rng.randi() % _pool.size()], "how": how, "at": _rng.randf_range(9.5, 16.0), "state": "", "place": ""}
 	if how == "signal":
 		_guest["at"] = 7.6
@@ -772,7 +778,7 @@ func _guests() -> void:
 				_guest = {}
 				_say("구조 신호가 끊겼다.", 6.0)
 		"visit":
-			if hour >= float(_guest["at"]) and foes.is_empty() and hour < DUSK:
+			if hour >= float(_guest["at"]) and foes.is_empty() and (hour < DUSK or _guest.has("brought")):
 				_guest["state"] = "coming"
 				_visitor = YardActor.new()
 				_visitor.setup(_guest["who"], PEOPLE + String(_guest["who"]) + "/", Vector2(-40, 652))
@@ -875,8 +881,10 @@ func _run_trips() -> void:
 		elif t["state"] == "away" and not (t["call"] as Dictionary).is_empty() and hour >= float(t["call_at"]):
 			var ev: Dictionary = t["call"]
 			t["call"] = {}
-			screens.radio(t, ev)
-			return
+			if fac("comms"):
+				screens.radio(t, ev)
+				return
+			_on_their_own(t, ev)
 		elif t["state"] == "away" and hour >= float(t["back"]):
 			t["state"] = "in"
 			for k: int in t["who"].size():
@@ -899,6 +907,31 @@ func _run_trips() -> void:
 			trips.erase(t)
 			_unpack(t)
 			return
+
+
+## No comms tower: the team decides for itself and tells the story when it is back.
+func _on_their_own(t: Dictionary, ev: Dictionary) -> void:
+	var notes: Array[String] = t["notes"]
+	var k := 1
+	match String(ev["id"]):
+		"meet":
+			t["brought"] = ev["who"]            # the hero decides at the gate
+			return
+		"herd": k = 0
+		"door": k = _rng.randi() % 2
+		"block": k = 0 if (t["who"] as Array).size() > 1 else 1
+	var told: String = {
+		"door0": "잠긴 문을 부수고 들어가 많이 챙겼다.", "door1": "잠긴 문이 있었지만 소리가 날까 봐 두고 왔다.",
+		"block0": "길을 막은 감염체를 무기로 뚫었다.", "block1": "감염체가 길을 막아 돌아오느라 늦었다.",
+		"more1": "더 있었지만 무리하지 않았다.", "trade1": "떠돌이가 고철을 먹을 것과 바꾸자고 했는데 그냥 보냈다.",
+		"roof1": "무너진 지붕 아래에 부품이 보였지만 위험해서 두고 왔다.", "herd0": ""}[String(ev["id"]) + str(k)]
+	answer(t, ev, k)
+	if ev["id"] == "herd":
+		var n := 0
+		for w: Vector2 in _raid:
+			n += int(w.y)
+		told = "감염체 무리를 봤다. 오늘 밤 %s쯤, 모두 %d마리, %s 온다." % [clock_text(_raid[0].x), n, _j(_side_name(0), "으로", "로")]
+	notes.push_front(told)
 
 
 func _unpack(t: Dictionary) -> void:
@@ -945,6 +978,9 @@ func _unpack(t: Dictionary) -> void:
 		if not plans.has("crossbow") and _rng.randf() < 0.35:
 			found = "crossbow"
 		plans.append(found)
+	if t.has("brought") and _pool.has(t["brought"]) and people.size() <= CREW_MAX:
+		notes.push_front("사람을 한 명 만나 함께 왔다. 정문 밖에서 기다린다.")
+		_guest = {"who": t["brought"], "how": "visit", "at": hour, "state": "", "place": "", "brought": true}
 	screens.returned(t, loot, notes, found)
 
 
@@ -995,7 +1031,7 @@ func answer(t: Dictionary, ev: Dictionary, k: int) -> String:
 			var n := 0
 			for w: Vector2 in _raid:
 				n += int(w.y)
-			return "그쪽으로 가고 있어. 모두 %d마리쯤. %s에 닿을 것 같아, %s이야." % [n, clock_text(_raid[0].x), _side_name(0)]
+			return "그쪽으로 가고 있어. 모두 %d마리쯤. %s에 닿을 것 같아, %s." % [n, clock_text(_raid[0].x), _j(_side_name(0), "이야", "야")]
 		"herd1": return "알았어. 조용히 빠져나갈게."
 		"door1", "more1", "roof1": return "그래, 욕심내지 않을게."
 	return "알았어. 그냥 보낼게."
@@ -3065,7 +3101,7 @@ func doing_lines(a: YardActor) -> Array[String]:
 	if a.care == "" and not is_night() and not a.fighting:
 		return ["일하는 중" if a.chore != "" and not a.moving() else ("둘러보는 중" if a.chore == "" else "일하러 가는 중"), "경비: 밤에 돌아감" if a.guard else String(WEAPONS[a.weapon]["name"])]
 	if a.care != "" or a.fighting:
-		return ["몸을 지키는 중" if a.fighting else {"eat": "밥 먹는 중", "drink": "물 마시는 중", "rest": "쉬면서 회복 중"}[a.care], "경비: 밤에 돌아감" if a.guard else String(WEAPONS[a.weapon]["name"])]
+		return ["몸을 지키는 중" if a.fighting else {"eat": "밥 먹는 중" if fac("stove") else "통조림 먹는 중", "drink": "물 마시는 중", "rest": "쉬면서 회복 중"}[a.care], "경비: 밤에 돌아감" if a.guard else String(WEAPONS[a.weapon]["name"])]
 	return [("망루 경비" if a.post >= 100 else "경비 · " + slots[a.post].title()) if a.guard and a.post >= 0 else ("자는 중" if a.asleep else "쉬는 중"), String(WEAPONS[a.weapon]["name"])]
 
 
