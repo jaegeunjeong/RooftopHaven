@@ -24,7 +24,7 @@ const NEXT := 30.0                       # 06:00: the next day begins
 const LAST_LEAVE := 14.0                 # nobody sets out after this
 const TOP := 28.0
 const BOTTOM := 48.0
-const MAX_HP: Array[float] = [45.0, 85.0, 135.0, 195.0]
+const MAX_HP: Array[float] = [75.0, 140.0, 215.0, 310.0]
 ## Work on a fence piece, by its level: -1 broken, 0 the old fence, 1 boards, 2 plates, 3 wire.
 const STEPS: Array[Dictionary] = [
 	{"name": "다시 세우기", "cost": {"wood": 2}, "secs": 5.0},
@@ -37,7 +37,7 @@ const TOWER_COST := {"wood": 4, "scrap": 1}
 const TOWER_SECS := 9.0
 const FIX_COST := {"wood": 1}
 const FIX_SECS := 3.0
-const FIX_HP := 45.0
+const FIX_HP := 70.0
 const BOLTS := 8
 ## Made at the bench.
 const CRAFT: Array[Dictionary] = [
