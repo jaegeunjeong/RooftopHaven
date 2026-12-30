@@ -98,7 +98,7 @@ const NEAR := 62.0                       # how close the hero must stand to work
 const GATE_OUT := Vector2(420, 640)
 const NAMES := {"food": "식량", "water": "물", "wood": "목재", "scrap": "고철", "cloth": "천", "rope": "끈", "fuel": "연료", "parts": "부품", "bolts": "볼트", "fire": "화염병",
 		"tire": "바퀴", "battery": "배터리"}
-const RARE: Array[String] = ["tire", "battery"]          # shown only once there is one
+const RARE: Array[String] = ["tire", "battery", "bolts"]          # shown only once there is one
 const ICONS := {"food": "canned_food", "water": "bottled_water", "fire": "firebomb"}
 ## The truck: what each step needs, what it gives.
 const CAR: Array[Dictionary] = [
@@ -115,15 +115,15 @@ const RAIN := 2                          # water in the barrel every morning
 ## Where people can be sent: hours there and back, what one trip of two brings (least, most).
 const PLACES := {
 	"store": {"name": "편의점", "icon": "store", "map": Vector2(122, 232), "hours": 4.0, "danger": 0,
-			"info": "가깝다. 먹을 것과 물이 남아 있다.", "loot": {"food": Vector2i(6, 8), "water": Vector2i(4, 5), "cloth": Vector2i(1, 1), "rope": Vector2i(1, 1), "scrap": Vector2i(1, 2)}},
+			"info": "가깝다. 먹을 것과 물이 남아 있다.", "loot": {"food": Vector2i(6, 8), "water": Vector2i(4, 5), "cloth": Vector2i(1, 1), "rope": Vector2i(1, 1), "scrap": Vector2i(1, 2), "wood": Vector2i(2, 3)}},
 	"mall": {"name": "의류 상가", "icon": "mall", "map": Vector2(317, 73), "hours": 5.0, "danger": 0,
-			"info": "천과 끈이 많다. 치료와 화염병에 쓴다.", "loot": {"cloth": Vector2i(4, 5), "rope": Vector2i(3, 4), "wood": Vector2i(3, 4), "food": Vector2i(1, 2)}},
+			"info": "천과 끈이 많다. 치료와 화염병에 쓴다.", "loot": {"cloth": Vector2i(4, 5), "rope": Vector2i(3, 4), "wood": Vector2i(5, 7), "food": Vector2i(1, 2)}},
 	"hardware": {"name": "철물점", "icon": "hardware", "map": Vector2(143, 83), "hours": 6.0, "danger": 1,
-			"info": "목재와 고철. 울타리를 쌓을 재료다.", "loot": {"wood": Vector2i(13, 16), "scrap": Vector2i(5, 7), "parts": Vector2i(1, 2), "rope": Vector2i(1, 2)}},
+			"info": "목재와 고철. 울타리를 쌓을 재료다.", "loot": {"wood": Vector2i(17, 20), "scrap": Vector2i(5, 7), "parts": Vector2i(1, 2), "rope": Vector2i(1, 2)}},
 	"gas": {"name": "주유소", "icon": "gas", "map": Vector2(567, 245), "hours": 6.0, "danger": 1,
-			"info": "연료와 부품. 운이 좋으면 배터리도 있다.", "loot": {"fuel": Vector2i(4, 5), "water": Vector2i(2, 3), "food": Vector2i(2, 3), "scrap": Vector2i(2, 4), "parts": Vector2i(1, 2)}},
+			"info": "연료와 부품. 운이 좋으면 배터리도 있다.", "loot": {"fuel": Vector2i(4, 5), "water": Vector2i(2, 3), "food": Vector2i(2, 3), "scrap": Vector2i(2, 4), "parts": Vector2i(1, 2), "wood": Vector2i(2, 3)}},
 	"junk": {"name": "폐차장", "icon": "junkyard", "map": Vector2(547, 79), "hours": 8.0, "danger": 2,
-			"info": "멀고 위험하다. 차에 달 바퀴와 부품이 있다.", "loot": {"scrap": Vector2i(8, 11), "parts": Vector2i(3, 4), "wood": Vector2i(2, 3)}},
+			"info": "멀고 위험하다. 차에 달 바퀴와 부품이 있다.", "loot": {"scrap": Vector2i(8, 11), "parts": Vector2i(3, 4), "wood": Vector2i(5, 7)}},
 }
 ## What a team may call home about. The answers are worked out in answer().
 const CALLS: Array[Dictionary] = [
@@ -1137,7 +1137,7 @@ func _unpack(t: Dictionary) -> void:
 	var loot := {}
 	for id: String in pl["loot"]:
 		var span: Vector2i = pl["loot"][id]
-		var n := roundi(_rng.randi_range(span.x, span.y) * k)
+		var n := roundi(_rng.randi_range(span.x, span.y) * k * (pow(1.2, been) if id == "wood" else 1.0))      # planks run out slower
 		if n > 0:
 			loot[id] = n
 	if t["place"] == "junk":                       # the first visit always finds a wheel, the second a battery
@@ -3241,7 +3241,7 @@ func _build_ui() -> void:
 	_ui.add_child(bar)
 	_stock_row = HBoxContainer.new()
 	_stock_row.position = Vector2(8, 540 - BOTTOM + 8)
-	_stock_row.add_theme_constant_override("separation", 5)
+	_stock_row.add_theme_constant_override("separation", 1)
 	_ui.add_child(_stock_row)
 	for k: String in NAMES:
 		var box := HBoxContainer.new()
