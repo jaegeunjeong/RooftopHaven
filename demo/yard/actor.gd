@@ -31,12 +31,15 @@ var care := ""               # off duty: "eat", "drink" or "rest"
 var care_t := 0.0
 var armor := false           # wears the padded suit
 var rally := false           # not a guard, but awake when the infected came: fights until it is over
+var prey: Node2D             # the infected this one was told to take
+var charge := false          # called out by the hero: goes any distance
 var roused := -99.0          # the hour the hero woke them
 var chore := ""              # daytime: the action to loop where they stand ("" = just looking)
 var chore_t := 0.0
 var chore_face := "front"
 var fighting := false        # off duty but cornered
 var prize := {}              # infected: what it is out to smash
+var bed: Node2D              # the bed they sleep in, or are on the way to
 var asleep := false          # lying in bed
 var heal_at := 0.0           # hurt in bed until this hour
 var old_post := -1           # where to go back on guard after a trip

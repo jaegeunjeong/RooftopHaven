@@ -17,7 +17,7 @@ const KINDS := {
 	"stove": {"name": "화로", "mend": {"scrap": 3}, "secs": 8.0, "hp": 60.0, "feet": Rect2(4, -16, 88, 32), "stand": Vector2(48, 4),
 			"info": "식량 하나로 거의 두 배 배부르다"},
 	"bed": {"name": "침대", "cost": {"wood": 3, "cloth": 1}, "mend": {"wood": 2, "cloth": 1}, "secs": 6.0, "hp": 40.0, "feet": Rect2(8, -38, 112, 40),
-			"out": false, "max": 5, "info": "바닥에서 자는 것보다 두 배 빨리 회복한다"},
+			"out": false, "max": 5, "info": "침대에서만 잘 수 있다. 한 침대에 한 명씩"},
 	"rain": {"name": "빗물통", "cost": {"wood": 3, "scrap": 1, "cloth": 1}, "mend": {"wood": 2}, "secs": 9.0, "hp": 40.0, "feet": Rect2(4, -34, 72, 36),
 			"out": true, "max": 2, "info": "아침마다 물 2"},
 	"garden": {"name": "텃밭", "cost": {"wood": 3}, "mend": {"wood": 2}, "secs": 8.0, "hp": 40.0, "feet": Rect2(4, -38, 120, 40),

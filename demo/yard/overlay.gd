@@ -45,6 +45,10 @@ func _draw() -> void:
 		draw_set_transform(m, 0.0, Vector2(1.0, 0.45))
 		draw_arc(Vector2.ZERO, 24.0, 0.0, TAU, 24, Color(1.0, 0.36, 0.25, 0.95), 2.5)
 		draw_set_transform(Vector2.ZERO)
+	for o in yard.ordered():                 # who the companions were sent after
+		draw_set_transform(o.get_center() + Vector2(0, 40), 0.0, Vector2(1.0, 0.45))
+		draw_arc(Vector2.ZERO, 28.0, 0.0, TAU, 24, Color(0.35, 0.85, 0.8, 0.95), 2.5)
+		draw_set_transform(Vector2.ZERO)
 	for l: Array in yard.left_over():
 		_word(l[0] + Vector2(0, -34), l[1], Color(1.0, 0.86, 0.5))
 	if yard.hint() != "":
