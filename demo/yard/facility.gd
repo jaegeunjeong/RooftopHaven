@@ -27,7 +27,7 @@ const KINDS := {
 	"clinic": {"name": "치료 침대", "cost": {"scrap": 3, "cloth": 2}, "mend": {"scrap": 1, "cloth": 1}, "secs": 9.0, "hp": 40.0, "feet": Rect2(10, -16, 124, 18),
 			"out": false, "max": 1, "info": "다친 사람이 빨리 낫는다"},
 	"comms": {"name": "통신탑", "cost": {"scrap": 4, "parts": 2}, "mend": {"scrap": 2}, "secs": 12.0, "hp": 50.0, "feet": Rect2(26, -20, 44, 22),
-			"out": true, "max": 1, "info": "원정대와 무전하고, 구조 신호와 습격 소식을 듣는다"},
+			"out": true, "max": 1, "info": "원정대와 무전하고, 도움 요청과 소식, 습격을 듣는다"},
 }
 
 var kind := ""

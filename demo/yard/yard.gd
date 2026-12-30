@@ -87,6 +87,12 @@ const FOLK := {
 	"taeo": {"title": "태오", "weapon": "spear", "says": "산에서 지냈어. 창 하나면 충분해."},
 }
 const CREW_MAX := 4
+const MEET := 0.12                       # a team happens on someone who wants to come along
+const JOIN := 0.2                        # someone helped wants to stay
+const TRADER_AT := Vector2(500, 638)
+const WORTH := {"food": 2.0, "water": 2.0, "wood": 1.0, "scrap": 1.5, "cloth": 2.0, "rope": 2.0, "fuel": 3.0, "parts": 4.0}
+## What someone in need gives in return, besides what the place itself has.
+const THANKS: Array[Dictionary] = [{"food": 5, "water": 4}, {"parts": 3, "scrap": 3}, {"cloth": 4, "rope": 2}, {"scrap": 7, "wood": 4}, {"fuel": 3, "food": 3}]
 const NO_WEAPON := "망치로는 싸울 수 없다. 작업대에서 무기를 만들어 기술자에게 쥐여 주자."
 const NEAR := 62.0                       # how close the hero must stand to work on something
 const GATE_OUT := Vector2(420, 640)
@@ -213,7 +219,7 @@ var people: Array[YardActor] = []
 var foes: Array[YardActor] = []
 var shots: Array[Dictionary] = []
 var chips: Array[Dictionary] = []
-var stock := {"food": 8, "water": 8, "wood": 20, "scrap": 10, "cloth": 3, "rope": 2, "fuel": 1, "parts": 0, "bolts": 0, "fire": 0, "tire": 0, "battery": 0}
+var stock := {"food": 9, "water": 9, "wood": 20, "scrap": 10, "cloth": 3, "rope": 2, "fuel": 1, "parts": 0, "bolts": 0, "fire": 0, "tire": 0, "battery": 0}
 var day := 1
 var trips: Array[Dictionary] = []        # {"place", "who", "state", "left_at", "back", "call_at", "call", "more", "notes"}
 var visits := {}                         # place -> times emptied
@@ -277,6 +283,12 @@ var _target: YardActor                   # the infected the player sent the hero
 var _pool: Array[String] = []            # who is still out there
 var _guest := {}                         # today's chance to meet someone: {"who", "how", "at", "state", "place"}
 var _visitor: YardActor
+var help := ""                           # today's call for help: a place, only heard with the comms tower
+var news := ""                           # today's tip: a place with more to find
+var trader := {}                         # {"at", "until", "state", "deals"}
+var _trader_man: YardActor
+var _last_trader := -9
+var _go_trade := false
 var _steer := false                      # the mouse button is held on the ground
 var _goal_at := Vector2(-1, -1)          # where the hero was sent, for the mark on the ground
 var _pointer := Vector2(480, 270)       # the mouse on the screen
@@ -373,7 +385,8 @@ func _ready() -> void:
 	hero.hp = 80.0
 	for who: String in FOLK:
 		_pool.append(who)
-	_join(_pool[_rng.randi() % _pool.size()], Vector2(360, 440))
+	for k in 2:
+		_join(_pool[_rng.randi() % _pool.size()], Vector2(340 + k * 50, 440))
 	for l: Array in [[Vector2(360, 530), 0.95, 150.0], [Vector2(480, 530), 0.95, 150.0], [Vector2(8, 530), 0.9, 150.0], [Vector2(952, 530), 0.9, 150.0],
 			[Vector2(200, 570), 0.35, 130.0], [Vector2(640, 570), 0.35, 130.0], [Vector2(790, 570), 0.35, 130.0],
 			[Vector2(225, 105), 0.9, 130.0], [Vector2(458, 158), 1.0, 170.0], [Vector2(934, 212), 0.5, 80.0]]:
@@ -398,7 +411,7 @@ func _ready() -> void:
 	_build_ui()
 	_say("바닥을 누르면 걸어간다. 울타리나 작업대는 가까이 가야 일할 수 있다.", 9.0)
 	screens.morning.call_deferred("첫째 날 아침", ["버려진 정비소에 고장 난 트럭이 한 대 있다. 고치면 이 도시를 떠날 수 있다.",
-			"여기까지 살아서 온 사람은 나와 %s, 둘뿐이다. 다른 생존자가 있다면 함께하고 싶다." % people[1].title,
+			"여기까지 살아서 온 사람은 나, %s, %s 셋뿐이다. 이 도시에서 다른 사람을 만나기는 쉽지 않다." % [people[1].title, people[2].title],
 			"낮에는 동료를 보내 재료를 구하고, 나는 만들고 짓는다. 해가 지면 울타리를 지킨다.",
 			"작업대도 화로도 침대도 모두 부서져 있다. 고치고, 빗물통과 텃밭도 놓자. 이레를 버티면서 트럭을 고치자.",
 			"손에 든 망치로는 싸울 수 없다. 작업대를 고치면 무기를 만들 수 있다."] as Array[String], "시작하기")
@@ -458,7 +471,7 @@ func _plan_night() -> void:
 	_raid = []
 	for w: Vector2 in raids[day - 1]:            # they come after noise: more people, more of them
 		_raid.append(Vector2(w.x, roundf(w.y * (0.38 + 0.16 * people.size()))))
-	_plan_guest()
+	_plan_day()
 	_wave = 0
 	_warned = -1
 	_known = false
@@ -565,6 +578,7 @@ func _next_day() -> void:
 		goal = "마지막 날이다. 오늘 밤만 넘기면 된다."
 	if goal != "":
 		lines.append(goal)
+	lines.append_array(day_news())
 	screens.morning("%d일째 아침" % day, lines, "하루 시작")
 
 
@@ -747,36 +761,130 @@ func _join(who: String, at: Vector2) -> YardActor:
 	return _person(who, FOLK[who]["title"], PEOPLE + who + "/", at).arm(FOLK[who]["weapon"])
 
 
-## Someone may come to the gate, call on the radio, or be found by today's team.
-func _plan_guest() -> void:
-	_guest = {}
-	if _pool.is_empty() or people.size() > CREW_MAX or (day > 1 and _rng.randf() > (1.0 if fac("comms") else 0.75)):
-		return
-	var how: String = ["visit", "find", "signal"][_rng.randi() % (3 if day > 1 and day < DAYS else 2)]
-	if how == "signal" and fac("comms") == null:         # nobody can be heard without the tower
-		how = "visit"
-	_guest = {"who": _pool[_rng.randi() % _pool.size()], "how": how, "at": _rng.randf_range(9.5, 16.0), "state": "", "place": ""}
-	if how == "signal":
-		_guest["at"] = 7.6
-		_guest["place"] = PLACES.keys()[_rng.randi() % PLACES.size()]
+## What this one day offers. Calls and tips are gone tomorrow.
+func _plan_day() -> void:
+	help = ""
+	news = ""
+	trader = {}
+	_plan_calls(false)
+	if day >= 2 and day - _last_trader >= 2 and _rng.randf() < (0.6 if fac("comms") else 0.4):
+		_last_trader = day
+		var at := _rng.randf_range(8.5, 12.5)
+		trader = {"at": at, "until": at + 5.5, "state": "", "deals": _deals(6 if fac("comms") else 3)}
 
+
+## Heard over the comms tower. The day it is finished there is always someone on the air.
+func _plan_calls(sure: bool) -> void:
+	if fac("comms") == null:
+		return
+	var all := PLACES.keys()
+	if help == "" and (sure or _rng.randf() < 0.55):
+		help = all[_rng.randi() % all.size()]
+	if news == "" and _rng.randf() < 0.45:
+		news = all[_rng.randi() % all.size()]
+		if news == help:
+			news = ""
+
+
+func day_news() -> Array[String]:
+	var out: Array[String] = []
+	if help != "":
+		out.append("통신탑: %s에서 도움을 청한다. 오늘 안에 가야 한다." % PLACES[help]["name"])
+	if news != "":
+		out.append("통신탑: 오늘 %s에 물건이 많다고 한다." % PLACES[news]["name"])
+	if not trader.is_empty() and fac("comms"):
+		out.append("통신탑: 떠돌이 상인이 %s쯤 들른다고 한다." % clock_text(float(trader["at"])))
+	return out
+
+
+# ------------------------------------------------------------------ the travelling trader
+
+## He takes what there is plenty of and brings what is short.
+func _deals(many: int) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var short := WORTH.keys()
+	var have := {}
+	for x: String in short:                      # a little chance, drawn once, so the order holds
+		have[x] = float(stock[x]) * float(WORTH[x]) + _rng.randf() * 8.0
+	short.sort_custom(func(a: String, b: String) -> bool: return float(have[a]) < float(have[b]))
+	for k in many:
+		var get: String = short[k % short.size()]
+		var plenty := short.filter(func(x: String) -> bool: return x != get)
+		plenty.reverse()
+		var give: String = plenty[_rng.randi() % 3]
+		var n := 2 if float(WORTH[get]) >= 3.0 else _rng.randi_range(3, 4)
+		out.append({"give": {give: ceili(n * float(WORTH[get]) * 1.4 / float(WORTH[give]))}, "get": {get: n}, "done": false})
+	var left := PLANS.keys().filter(func(id: String) -> bool: return not plans.has(id))
+	if not left.is_empty() and _rng.randf() < 0.5:
+		out[-1] = {"give": [{"food": 5, "cloth": 2}, {"scrap": 9}, {"parts": 3}][_rng.randi() % 3], "get": {}, "plan": left[_rng.randi() % left.size()], "done": false}
+	return out
+
+
+func deal(k: int) -> void:
+	var d: Dictionary = trader["deals"][k]
+	if d["done"] or not can_pay(d["give"]) or (d.has("plan") and plans.has(d["plan"])):
+		return
+	_pay(d["give"])
+	for id: String in d["get"]:
+		stock[id] = int(stock[id]) + int(d["get"][id])
+	if d.has("plan"):
+		plans.append(d["plan"])
+	d["done"] = true
+
+
+func trader_here() -> bool:
+	return not trader.is_empty() and trader["state"] == "here" and _trader_man != null
+
+
+func _by_trader() -> bool:
+	return trader_here() and not hero.down and hero.position.distance_to(TRADER_AT + Vector2(0, -62)) < 60.0
+
+
+func _run_trader() -> void:
+	if _go_trade and _by_trader():
+		_go_trade = false
+		hero.path.clear()
+		_goal_at = Vector2(-1, -1)
+		screens.trade()
+		return
+	if trader.is_empty() or screens.open:
+		return
+	match String(trader["state"]):
+		"":
+			if hour >= float(trader["at"]) and foes.is_empty():
+				trader["state"] = "coming"
+				var own := ResourceLoader.exists(PEOPLE + "trader/idle_front.png")
+				_trader_man = YardActor.new()
+				_trader_man.setup("trader", PEOPLE + ("trader/" if own else "minjun/"), Vector2(1000, 652))
+				if not own:                      # no picture of his own yet: someone else in blue light
+					_trader_man.modulate = Color(0.62, 0.74, 1.0)
+				_trader_man.speed = 70.0
+				_sort.add_child(_trader_man)
+				_trader_man.path = [Vector2(TRADER_AT.x, 652), TRADER_AT]
+				_say("떠돌이 상인이 온다.", 6.0)
+		"coming":
+			if not _trader_man.moving():
+				trader["state"] = "here"
+				_trader_man.face = "front"
+				_say("상인이 정문 앞에 왔다. 눌러서 거래한다. %s쯤 떠난다." % clock_text(float(trader["until"])), 8.0)
+		"here":
+			if hour >= float(trader["until"]) or not foes.is_empty():
+				trader["state"] = "gone"
+				_trader_man.path = [Vector2(TRADER_AT.x, 652), Vector2(-60, 652)]
+				_say("상인이 길을 떠난다.", 4.0)
+		"gone":
+			if not _trader_man.moving():
+				_trader_man.queue_free()
+				_trader_man = null
+				trader = {}
+
+
+# ------------------------------------------------------------------ someone at the gate
 
 func _guests() -> void:
 	if _guest.is_empty() or screens.open:
 		return
 	match String(_guest["how"]) + String(_guest["state"]):
-		"find":
-			if hour > 13.5:                          # nobody went out: then they find the garage themselves
-				_guest["how"] = "visit"
-				_guest["at"] = 15.5
-		"signal":
-			if hour >= float(_guest["at"]):
-				_guest["state"] = "waiting"
-				screens.signal_call(String(_guest["who"]), String(_guest["place"]))
-		"signalwaiting":
-			if hour > DUSK:
-				_guest = {}
-				_say("구조 신호가 끊겼다.", 6.0)
 		"visit":
 			if hour >= float(_guest["at"]) and foes.is_empty() and (hour < DUSK or _guest.has("brought")):
 				_guest["state"] = "coming"
@@ -785,7 +893,7 @@ func _guests() -> void:
 				_sort.add_child(_visitor)
 				_visitor.path = [Vector2(410, 652), GATE_OUT]
 				_visitor.face = "back"
-				_say("길에서 누가 걸어온다. 감염체는 아니다.", 6.0)
+				_say("원정대가 데려온 사람이 정문으로 온다.", 6.0)
 		"visitcoming":
 			if not _visitor.moving():
 				_guest["state"] = "asking"
@@ -828,11 +936,15 @@ func cannot_go(a: YardActor) -> String:
 	return "너무 지침" if a.tired > 0.85 else ""
 
 
+func trip_hours(place: String) -> float:
+	return float(PLACES[place]["hours"]) + (1.0 if place == help else 0.0)
+
+
 func send(place: String, who: Array[YardActor]) -> bool:
 	who = who.filter(func(a: YardActor) -> bool: return cannot_go(a) == "" and a != hero)
 	if who.is_empty() or hour > LAST_LEAVE or ended:
 		return false
-	var hours := float(PLACES[place]["hours"])
+	var hours := trip_hours(place)
 	var t := {"place": place, "who": who, "state": "out", "left_at": hour, "back": hour + hours, "call_at": hour + hours * _rng.randf_range(0.4, 0.6),
 			"call": {}, "more": {}, "mult": 1.0, "notes": [] as Array[String]}
 	var pool := CALLS.duplicate()
@@ -846,12 +958,15 @@ func send(place: String, who: Array[YardActor]) -> bool:
 		pool = pool.filter(func(c: Dictionary) -> bool: return c["id"] != o["call"].get("id", ""))
 	if _rng.randf() < 0.85:
 		t["call"] = pool[_rng.randi() % pool.size()]
-	if _guest.get("how", "") == "find" and _guest["state"] == "":
-		_guest["state"] = "met"
-		t["call"] = {"id": "meet", "who": _guest["who"], "text": "살아 있는 사람을 만났어. 혼자래. 같이 가고 싶다는데, 데려갈까?", "pick": ["데려와", "미안하지만 안 돼"]}
-	elif _guest.get("how", "") == "signal" and _guest["state"] == "waiting" and _guest["place"] == place:
-		_guest["state"] = "saved"
-		t["guest"] = _guest["who"]
+	if place == help:
+		t["help"] = true
+		help = ""
+	elif not _pool.is_empty() and people.size() <= CREW_MAX and _guest.is_empty() and _rng.randf() < MEET:
+		t["call"] = {"id": "meet", "who": _pool[_rng.randi() % _pool.size()], "text": "살아 있는 사람을 만났어. 혼자래. 같이 가고 싶다는데, 데려갈까?", "pick": ["데려와", "미안하지만 안 돼"]}
+	if place == news:
+		t["news"] = true
+		t["mult"] = 1.6
+		news = ""
 	trips.append(t)
 	var side := -40.0 if (PLACES[place]["map"] as Vector2).x < 310.0 else 1000.0
 	for k in who.size():
@@ -961,9 +1076,20 @@ func _unpack(t: Dictionary) -> void:
 		var n := maxi(0, int(loot.get(id, 0)) + int(t["more"][id]))
 		if n > 0:
 			loot[id] = n
+	var notes: Array[String] = t["notes"]
+	if t.has("news"):
+		notes.push_front("들은 대로 물건이 많았다.")
+	if t.has("help"):                              # thanks on top of the usual finds
+		var gift: Dictionary = THANKS[_rng.randi() % THANKS.size()]
+		var got := PackedStringArray()
+		for id: String in gift:
+			loot[id] = int(loot.get(id, 0)) + int(gift[id])
+			got.append("%s %d" % [NAMES[id], int(gift[id])])
+		notes.push_front("갇혀 있던 사람들을 구했다! 고맙다며 %s 나눠 주었다." % _j(", ".join(got), "을", "를"))
+		if not t.has("brought") and not _pool.is_empty() and people.size() <= CREW_MAX and _guest.is_empty() and _rng.randf() < JOIN:
+			t["brought"] = _pool[_rng.randi() % _pool.size()]
 	for id: String in loot:
 		stock[id] = int(stock[id]) + int(loot[id])
-	var notes: Array[String] = t["notes"]
 	for a: YardActor in t["who"]:
 		a.trip = false
 		a.tired = minf(1.0, a.tired + float(pl["hours"]) * 0.055)
@@ -973,13 +1099,13 @@ func _unpack(t: Dictionary) -> void:
 			notes.append("%s 많이 지쳤다. 오늘 밤 경비를 서면 힘을 다 못 쓴다." % _j(a.title, "은", "는"))
 	var found := ""
 	var left := PLANS.keys().filter(func(id: String) -> bool: return not plans.has(id))
-	if not left.is_empty() and (plans.is_empty() or _rng.randf() < float(PLAN_LUCK[t["place"]])):
+	if not left.is_empty() and (plans.is_empty() or _rng.randf() < float(PLAN_LUCK[t["place"]]) + (0.3 if t.has("help") else 0.0)):
 		found = left[_rng.randi() % left.size()]
 		if not plans.has("crossbow") and _rng.randf() < 0.35:
 			found = "crossbow"
 		plans.append(found)
 	if t.has("brought") and _pool.has(t["brought"]) and people.size() <= CREW_MAX:
-		notes.push_front("사람을 한 명 만나 함께 왔다. 정문 밖에서 기다린다.")
+		notes.push_front("함께 가고 싶다는 사람이 따라왔다. 정문 밖에서 기다린다.")
 		_guest = {"who": t["brought"], "how": "visit", "at": hour, "state": "", "place": "", "brought": true}
 	screens.returned(t, loot, notes, found)
 
@@ -1440,6 +1566,7 @@ func _lead_to(p: Vector2) -> void:
 	_follow = true
 	_start_at = {}
 	_wake = null
+	_go_trade = false
 	hero.care = ""
 	_goal_at = at
 	hero.asleep = false
@@ -1480,6 +1607,10 @@ func _quick(first: bool) -> void:
 	if z:
 		if first:
 			_rouse(z)
+		return
+	if _by_trader():
+		if first:
+			screens.trade()
 		return
 	for s in slots:
 		if at_hand("slot", s.index):
@@ -1756,6 +1887,9 @@ func _work(delta: float) -> void:
 			_burst(x.position + Vector2(x.rect().size.x / 2.0, -30), Color(0.85, 0.72, 0.5), 14)
 			if fresh:
 				_say("%s 쓸 수 있다. %s." % [_j(x.data()["name"], "을", "를"), x.data()["info"]], 6.0)
+				if x.kind == "comms" and hour < LAST_LEAVE - 1.0:
+					_plan_calls(true)
+					_say("통신탑에 목소리가 잡힌다! 원정 지도(M)를 보자.", 8.0)
 		"trap":
 			if t["id"] == "lure":
 				for o in slots:                 # one radio: hanging a second takes the first down
@@ -2536,6 +2670,7 @@ func _process(delta: float) -> void:
 		_needs(passed)
 		_run_trips()
 		_guests()
+		_run_trader()
 		_omens()
 		_dawn()
 		_next_day()
@@ -2727,6 +2862,8 @@ func left_over() -> Array:
 func hint() -> String:
 	if sleeper_near() and not hero.moving():
 		return "E  깨우기"
+	if _by_trader() and not hero.moving():
+		return "E  거래하기"
 	if hero.moving() or hero.down or not tasks.is_empty() or _target != null:
 		return ""
 	for e in foes:
@@ -2884,6 +3021,8 @@ func _thing_at(p: Vector2) -> Dictionary:
 	for e in foes:
 		if e.body_rect().has_point(p):
 			return {"kind": "foe", "i": foes.find(e), "rect": e.body_rect()}
+	if trader_here() and _trader_man.body_rect().has_point(p):
+		return {"kind": "trader", "i": 0, "rect": _trader_man.body_rect()}
 	for i in range(1, people.size()):
 		if people[i].visible and people[i].body_rect().has_point(p):
 			return {"kind": "person", "i": i, "rect": people[i].body_rect()}
@@ -2929,6 +3068,11 @@ func _click(p: Vector2) -> void:
 		if not ended and not screens.open:
 			_steer = true
 			_lead_to(p)
+		return
+	if t["kind"] == "trader":
+		_close_menu()
+		_lead_to(TRADER_AT + Vector2(0, -62))
+		_go_trade = true
 		return
 	if t["kind"] == "foe":
 		_close_menu()
@@ -3040,7 +3184,7 @@ func _set_speed(s: float) -> void:
 	if screens.open and s > 0.0:
 		return
 	_speed = s
-	for a in people + foes + ([_visitor] if _visitor else []):
+	for a in people + foes + ([_visitor] if _visitor else []) + ([_trader_man] if _trader_man else []):
 		a.process_mode = Node.PROCESS_MODE_DISABLED if s == 0.0 else Node.PROCESS_MODE_INHERIT
 	Engine.time_scale = 1.0
 	if s > 0.0:
@@ -3459,7 +3603,7 @@ func _play_bot(delta: float) -> void:
 				return
 		if int(stock["wood"]) > 8 and (_bot_put("garden", Vector2(80, 454)) or _bot_put("shelf", Vector2(16, 188)) or _want("fac", 5) or _want("fac", 6)):
 			return
-		if car_stage > 0 and int(stock["parts"]) > 4 and _bot_put("comms", Vector2(622, 524)):
+		if int(stock["parts"]) > 2 and _bot_put("comms", Vector2(622, 524)):
 			return
 		if int(stock["fire"]) < 3 and int(stock["cloth"]) > 1 and not _has_task("make", 1) and _want("make", 1):
 			return
@@ -3503,6 +3647,8 @@ func _bow() -> YardActor:
 
 
 func _bot_place() -> String:
+	if help != "":
+		return help
 	if int(stock["food"]) < 7 or int(stock["water"]) < 4:
 		return "store"
 	if car_stage == 0 and int(stock["tire"]) == 0 and day >= 3:

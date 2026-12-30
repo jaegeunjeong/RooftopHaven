@@ -141,13 +141,20 @@ func city(pick: String = "") -> void:
 		m.position = (left + GARAGE.lerp(to, 1.0 - absf(k * 2.0 - 1.0)) - Vector2(12, 12)).round()
 	for id: String in Yard.PLACES:
 		var pl: Dictionary = Yard.PLACES[id]
-		var b := yard._button("%s\n%d시간" % [pl["name"], int(pl["hours"])], func() -> void: city(id), 12)
+		var b := yard._button("%s\n%d시간" % [pl["name"], int(yard.trip_hours(id))], func() -> void: city(id), 12)
 		b.icon = load(PLACES + "marker_%s.png" % pl["icon"])
 		b.toggle_mode = true
 		b.set_pressed_no_signal(id == _pick)
 		_root.add_child(b)
 		b.reset_size()
 		b.position = (left + (pl["map"] as Vector2) - b.size / 2.0).round()
+		if id == yard.help or id == yard.news:           # only today
+			var tag := yard._panel(Color(0.50, 0.12, 0.09) if id == yard.help else Color(0.42, 0.31, 0.08), Color(1.0, 0.78, 0.5))
+			tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			tag.add_child(yard._label("도움 요청 · 오늘만" if id == yard.help else "물건 많음 · 오늘만", 11, Color(1, 0.95, 0.85)))
+			_root.add_child(tag)
+			tag.reset_size()
+			tag.position = Vector2(b.position.x + b.size.x / 2.0 - tag.size.x / 2.0, b.position.y + b.size.y + 2).round()
 	var pl: Dictionary = Yard.PLACES[_pick]
 	var v := _box(Vector2(660, 34), Vector2(290, 0))
 	_text(v, String(pl["name"]), 17, GOLD)
@@ -155,6 +162,10 @@ func city(pick: String = "") -> void:
 	_text(v, String(pl["info"]), 12, SOFT, 272)
 	_text(v, "위험: %s%s" % [["낮음", "보통", "높음"][int(pl["danger"])], " · 한 번 털어서 적게 남음" if int(yard.visits.get(_pick, 0)) > 0 else ""], 12,
 			RED if int(pl["danger"]) == 2 else SOFT)
+	if _pick == yard.help:
+		_text(v, "도와 달라는 무전이 왔다. 구하면 추가 보상이 있다. 한 시간 더 걸린다.", 12, Color(1.0, 0.62, 0.5), 272)
+	elif _pick == yard.news:
+		_text(v, "오늘은 물건이 훨씬 많다고 한다.", 12, GOLD, 272)
 	_text(v, "누구를 보낼까?", 13, GOLD)
 	for i in range(1, yard.people.size()):
 		var a := yard.people[i]
@@ -171,7 +182,7 @@ func city(pick: String = "") -> void:
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.text = ("■ " if _team.has(a) else "□ ") + b.text
 		v.add_child(b)
-	var back := yard.hour + float(pl["hours"])
+	var back := yard.hour + yard.trip_hours(_pick)
 	var late := back > Yard.DUSK
 	_text(v, "돌아오는 때: %s쯤%s" % [yard.clock_text(back), " (해가 진 뒤!)" if late else ""], 12, RED if late else SOFT)
 	_text(v, "통신탑이 있어 도중에 무전을 할 수 있다." if yard.fac("comms") else "통신탑이 없어 떠나면 연락이 안 된다. 원정대가 알아서 판단한다.", 11, SOFT, 272)
@@ -218,17 +229,51 @@ func _answer(t: Dictionary, ev: Dictionary, k: int) -> void:
 	_by_itself(close, 2.0)
 
 
-## Someone calls for help from a place on the map.
-func signal_call(who: String, place: String) -> void:
+## The trader at the gate: what he gives for what.
+func trade() -> void:
 	_start()
-	var pl: Dictionary = Yard.PLACES[place]
-	var v := _box(Vector2(310, 70), Vector2(340, 0))
-	_text(v, "무전 · 모르는 목소리", 15, GOLD)
-	_picture(v, load(PLACES + "place_%s.png" % pl["icon"]))
-	_text(v, "“…들려요? %s에 숨어 있어요. 밖에 감염체가 있어서 혼자는 못 나가요. 오늘 안에 와 줄 수 있어요?”" % pl["name"], 14, Color(0.95, 0.93, 0.88), 320)
-	_text(v, "오늘 %s 원정을 보내면 데려올 수 있다." % yard._j(pl["name"], "으로", "로"), 12, SOFT, 320)
-	v.add_child(yard._button("알겠다", close, 14))
-	_by_itself(close, 3.0)
+	_free = true
+	var v := _box(Vector2(300, 70), Vector2(370, 0))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	v.add_child(row)
+	var own := ResourceLoader.exists(PEOPLE + "trader/idle_front.png")
+	var face := _picture(row, load(PEOPLE + ("trader" if own else "minjun") + "/idle_front.png"), Rect2(28, 5, 40, 36), 2.0)
+	if not own:
+		face.modulate = Color(0.62, 0.74, 1.0)
+	var side := VBoxContainer.new()
+	row.add_child(side)
+	_text(side, "떠돌이 상인", 16, GOLD)
+	_text(side, "“필요한 게 있으면 골라 봐. 해 지기 전에는 떠나야 해.”", 13, Color(0.95, 0.93, 0.88), 250)
+	var deals: Array = yard.trader["deals"]
+	for k in deals.size():
+		var d: Dictionary = deals[k]
+		var line := HBoxContainer.new()
+		line.add_theme_constant_override("separation", 6)
+		v.add_child(line)
+		_goods(line, d["give"], RED if not yard.can_pay(d["give"]) and not d["done"] else Color(0.92, 0.90, 0.85))
+		_text(line, "→", 16, GOLD)
+		if d.has("plan"):
+			_picture(line, load("res://art/items/blueprint.png"))
+			_text(line, "설계도: " + String(Yard.PLANS[d["plan"]]["name"]), 12, Color(0.75, 0.88, 1.0))
+		else:
+			_goods(line, d["get"], Color(0.92, 0.90, 0.85))
+		var gap := Control.new()
+		gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		line.add_child(gap)
+		var b := yard._button("끝" if d["done"] else "바꾸기", func() -> void:
+			yard.deal(k)
+			trade())
+		b.disabled = d["done"] or not yard.can_pay(d["give"]) or (d.has("plan") and yard.plans.has(d["plan"]))
+		line.add_child(b)
+	v.add_child(yard._button("그만 보기", close, 14))
+	_by_itself(close, 2.0)
+
+
+func _goods(row: Container, what: Dictionary, col: Color) -> void:
+	for k: String in what:
+		_picture(row, load(yard.icon_of(k)))
+		_text(row, "%s %d" % [Yard.NAMES[k], int(what[k])], 12, col)
 
 
 ## A stranger at the gate.
@@ -244,7 +289,7 @@ func guest(who: String) -> void:
 	var side := VBoxContainer.new()
 	row.add_child(side)
 	_text(side, "%s · %s" % [f["title"], Yard.WEAPONS[f["weapon"]]["name"]], 14, GOLD)
-	_text(side, "“불빛을 보고 왔어요. 여기 있어도 될까요? %s”" % f["says"], 14, Color(0.95, 0.93, 0.88), 200)
+	_text(side, "“데려와 줘서 고마워요. 여기 있어도 될까요? %s”" % f["says"], 14, Color(0.95, 0.93, 0.88), 200)
 	_text(side, "식구가 늘면 하루에 식량과 물이 1씩 더 든다. 지금 식량 %d, 물 %d." % [int(yard.stock["food"]), int(yard.stock["water"])], 12, SOFT, 200)
 	var pick := func(yes: bool) -> void:
 		close()
