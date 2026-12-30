@@ -852,11 +852,8 @@ func _run_trader() -> void:
 		"":
 			if hour >= float(trader["at"]) and foes.is_empty():
 				trader["state"] = "coming"
-				var own := ResourceLoader.exists(PEOPLE + "trader/idle_front.png")
 				_trader_man = YardActor.new()
-				_trader_man.setup("trader", PEOPLE + ("trader/" if own else "minjun/"), Vector2(1000, 652))
-				if not own:                      # no picture of his own yet: someone else in blue light
-					_trader_man.modulate = Color(0.62, 0.74, 1.0)
+				_trader_man.setup("trader", PEOPLE + "trader/", Vector2(1000, 652))
 				_trader_man.speed = 70.0
 				_sort.add_child(_trader_man)
 				_trader_man.path = [Vector2(TRADER_AT.x, 652), TRADER_AT]

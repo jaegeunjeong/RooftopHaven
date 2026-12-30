@@ -237,14 +237,11 @@ func trade() -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
 	v.add_child(row)
-	var own := ResourceLoader.exists(PEOPLE + "trader/idle_front.png")
-	var face := _picture(row, load(PEOPLE + ("trader" if own else "minjun") + "/idle_front.png"), Rect2(28, 5, 40, 36), 2.0)
-	if not own:
-		face.modulate = Color(0.62, 0.74, 1.0)
+	_picture(row, load(PEOPLE + "trader/idle_front.png"), Rect2(14, 4, 70, 50), 1.5)
 	var side := VBoxContainer.new()
 	row.add_child(side)
 	_text(side, "떠돌이 상인", 16, GOLD)
-	_text(side, "“필요한 게 있으면 골라 봐. 해 지기 전에는 떠나야 해.”", 13, Color(0.95, 0.93, 0.88), 250)
+	_text(side, "“필요한 게 있으면 골라 봐. 해 지기 전에는 떠나야 해.”", 13, Color(0.95, 0.93, 0.88), 235)
 	var deals: Array = yard.trader["deals"]
 	for k in deals.size():
 		var d: Dictionary = deals[k]
