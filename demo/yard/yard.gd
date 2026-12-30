@@ -46,7 +46,7 @@ const CRAFT: Array[Dictionary] = [
 	{"id": "pipe", "at": "bench", "name": "쇠파이프", "cost": {"scrap": 2}, "secs": 5.0, "info": "단단한 근접 무기"},
 	{"id": "spear", "at": "bench", "name": "긴 창", "cost": {"wood": 1, "scrap": 1}, "secs": 6.0, "info": "울타리 너머로 찌른다. 덜 다친다"},
 	{"id": "crossbow", "at": "bench2", "plan": "crossbow", "name": "석궁과 볼트 8개", "cost": {"wood": 2, "scrap": 2, "rope": 1}, "secs": 9.0, "info": "멀리서 쏜다. 볼트가 든다"},
-	{"id": "cans", "at": "bench", "once": true, "name": "깡통 경보기", "cost": {"scrap": 1, "rope": 1}, "secs": 5.0, "info": "언제 어느 쪽으로 몇 명이 오는지 안다"},
+	{"id": "cans", "at": "bench", "once": true, "name": "깡통 경보기", "cost": {"scrap": 1, "rope": 1}, "secs": 5.0, "info": "습격 30분 전에 방향과 수를 알리고, 자는 사람도 깨운다"},
 	{"id": "armor", "at": "bench2", "plan": "armor", "name": "누빈 작업복", "cost": {"cloth": 3, "rope": 1}, "secs": 9.0, "info": "입은 사람은 35% 덜 다친다"},
 	{"id": "steel", "at": "bench2", "plan": "steel", "once": true, "name": "강철 망치", "cost": {"scrap": 4, "parts": 1}, "secs": 10.0, "info": "만들고 고치는 일이 1.5배 빨라진다"},
 	{"id": "tips", "at": "bench2", "plan": "tips", "once": true, "name": "쇠촉 틀", "cost": {"scrap": 3, "parts": 1}, "secs": 9.0, "info": "볼트의 공격력 17 → 24"},
@@ -701,6 +701,18 @@ func go_wake(a: YardActor) -> void:
 func _potter(a: YardActor, delta: float) -> void:
 	a.lift = 0.0
 	a.speed = 62.0
+	if alarmed():                                # up and waiting at the fence, where they are coming
+		var near := slots[clampi(int(_sides[_wave] / 120.0) - 1 + people.find(a) % 3, 0, 7)].work_at() + Vector2(people.find(a) * 8.0, -6)
+		a.speed = 92.0
+		a.hammer = ""
+		a.chore = ""
+		a.chore_t = 0.0
+		if a.position.distance_to(near) > 6.0:
+			if a.path.is_empty() or a.path[-1].distance_to(near) > 6.0:
+				_walk(a, near)
+		else:
+			a.face = "front"
+		return
 	if a.moving():
 		return
 	a.chore_t -= delta
@@ -738,7 +750,7 @@ func _want_care(a: YardActor) -> String:
 		return "drink"
 	if a.food < 0.42 and int(stock["food"]) > 0:
 		return "eat"
-	if a != hero and foes.is_empty() and (a.tired > 0.6 or a.hp < a.max_hp * 0.5 or (is_night() and hour > a.roused + 1.5)) and _claim(a) != null:
+	if a != hero and foes.is_empty() and not alarmed() and (a.tired > 0.6 or a.hp < a.max_hp * 0.5 or (is_night() and hour > a.roused + 1.5)) and _claim(a) != null:
 		return "rest"
 	return ""
 
@@ -1907,7 +1919,7 @@ func _work(delta: float) -> void:
 		_idle += delta
 		if not foes.is_empty() or not is_night():
 			hero.asleep = false
-		elif _idle > 6.0 and not hero.asleep:       # a quiet night: to bed
+		elif _idle > 6.0 and not hero.asleep and not alarmed():       # a quiet night: to bed
 			if _claim(hero) != null:
 				hero.care = "rest"
 		return
@@ -2561,7 +2573,8 @@ func _spawn(delta: float) -> void:
 		var many := int(_raid[_wave].y)
 		if (cans or _known) and _warned < _wave and hour >= at - 0.5:
 			_warned = _wave
-			_say("깡통이 흔들린다! 곧 %s에서 %d마리" % [_side_name(_wave), many] if cans else "무전에서 들은 무리다! 곧 %s에서 온다" % _side_name(_wave), 9.0)
+			var up := _alarm_wakes() if cans else 0
+			_say("깡통이 흔들린다! 곧 %s에서 %d마리.%s" % [_side_name(_wave), many, " 자던 동료 %d명이 일어났다." % up if up > 0 else ""] if cans else "무전에서 들은 무리다! 곧 %s에서 온다" % _side_name(_wave), 9.0)
 			if _rush:
 				_set_speed(1.0)
 		if hour >= at:
@@ -2588,6 +2601,27 @@ func _spawn(delta: float) -> void:
 			_zoom = _far_zoom
 			_far_zoom = 0.0
 		_say("모두 물리쳤다. 또 올지도 모른다." if _wave < _raid.size() else "모두 물리쳤다. 이제 조용하다.", 7.0)
+
+
+## The cans rattle: everyone asleep gets up. Returns how many companions did.
+func _alarm_wakes() -> int:
+	var up := 0
+	for a in people:
+		if a.down or a.trip or not (a.asleep or a.care == "rest"):
+			continue
+		if a != hero and a.asleep:
+			up += 1
+			bubbles.append({"at": a.position + Vector2(0, -98), "text": "!", "left": 1.6, "loud": true})
+		a.asleep = false
+		a.care = ""
+		a.roused = hour
+		a.chore_t = 0.0
+	return up
+
+
+## The cans have rattled and the infected are not here yet.
+func alarmed() -> bool:
+	return cans and _wave < _raid.size() and _warned == _wave
 
 
 func _side_name(w: int) -> String:
@@ -3361,8 +3395,10 @@ func doing_lines(a: YardActor) -> Array[String]:
 	if a.rally:
 		return ["싸우러 나섬", String(WEAPONS[a.weapon]["name"])]
 	if a.asleep and is_night():
-		return ["자는 중", "깨워야 일어남"]
+		return ["자는 중", "경보가 울리면 일어남" if cans else "깨워야 일어남"]
 	if a.care == "" and is_night() and not a.guard and not a.fighting:
+		if alarmed():
+			return ["경보 듣고 대기", String(WEAPONS[a.weapon]["name"])]
 		return ["깨어 있음", "빈 침대가 없음" if a.tired > 0.3 else String(WEAPONS[a.weapon]["name"])]
 	if a.care == "" and not is_night() and not a.fighting:
 		return ["일하는 중" if a.chore != "" and not a.moving() else ("둘러보는 중" if a.chore == "" else "일하러 가는 중"), "경비: 밤에 돌아감" if a.guard else String(WEAPONS[a.weapon]["name"])]
