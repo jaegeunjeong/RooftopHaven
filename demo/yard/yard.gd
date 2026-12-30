@@ -219,7 +219,7 @@ var people: Array[YardActor] = []
 var foes: Array[YardActor] = []
 var shots: Array[Dictionary] = []
 var chips: Array[Dictionary] = []
-var stock := {"food": 9, "water": 9, "wood": 20, "scrap": 10, "cloth": 3, "rope": 2, "fuel": 1, "parts": 0, "bolts": 0, "fire": 0, "tire": 0, "battery": 0}
+var stock := {"food": 8, "water": 8, "wood": 20, "scrap": 10, "cloth": 3, "rope": 2, "fuel": 1, "parts": 0, "bolts": 0, "fire": 0, "tire": 0, "battery": 0}
 var day := 1
 var trips: Array[Dictionary] = []        # {"place", "who", "state", "left_at", "back", "call_at", "call", "more", "notes"}
 var visits := {}                         # place -> times emptied
@@ -340,7 +340,7 @@ func _ready() -> void:
 	add_child(_sort)
 	# quiet nights and raids take turns; two raids on the last night
 	var mid := _rng.randi() % 2
-	raids = [[], [Vector2(_rng.randf_range(21.5, 23.0), 6)], [], [Vector2(_rng.randf_range(21.5, 24.0), 7)], [], [], [Vector2(21.5, 10), Vector2(25.5, 13)]]
+	raids = [[], [Vector2(_rng.randf_range(21.5, 23.0), 6)], [], [Vector2(_rng.randf_range(21.5, 24.0), 7)], [], [], [Vector2(21.5, 9), Vector2(25.5, 12)]]
 	raids[4 + mid] = [Vector2(_rng.randf_range(21.5, 24.5), 10)]
 	_plan_night()
 	for i in 8:
@@ -385,8 +385,7 @@ func _ready() -> void:
 	hero.hp = 80.0
 	for who: String in FOLK:
 		_pool.append(who)
-	for k in 2:
-		_join(_pool[_rng.randi() % _pool.size()], Vector2(340 + k * 50, 440))
+	_join(_pool[_rng.randi() % _pool.size()], Vector2(360, 440))
 	for l: Array in [[Vector2(360, 530), 0.95, 150.0], [Vector2(480, 530), 0.95, 150.0], [Vector2(8, 530), 0.9, 150.0], [Vector2(952, 530), 0.9, 150.0],
 			[Vector2(200, 570), 0.35, 130.0], [Vector2(640, 570), 0.35, 130.0], [Vector2(790, 570), 0.35, 130.0],
 			[Vector2(225, 105), 0.9, 130.0], [Vector2(458, 158), 1.0, 170.0], [Vector2(934, 212), 0.5, 80.0]]:
@@ -411,7 +410,7 @@ func _ready() -> void:
 	_build_ui()
 	_say("바닥을 누르면 걸어간다. 울타리나 작업대는 가까이 가야 일할 수 있다.", 9.0)
 	screens.morning.call_deferred("첫째 날 아침", ["버려진 정비소에 고장 난 트럭이 한 대 있다. 고치면 이 도시를 떠날 수 있다.",
-			"여기까지 살아서 온 사람은 나, %s, %s 셋뿐이다. 이 도시에서 다른 사람을 만나기는 쉽지 않다." % [people[1].title, people[2].title],
+			"여기까지 살아서 온 사람은 나와 %s, 둘뿐이다. 이 도시에서 다른 사람을 만나기는 쉽지 않다." % people[1].title,
 			"낮에는 동료를 보내 재료를 구하고, 나는 만들고 짓는다. 해가 지면 울타리를 지킨다.",
 			"작업대도 화로도 침대도 모두 부서져 있다. 고치고, 빗물통과 텃밭도 놓자. 이레를 버티면서 트럭을 고치자.",
 			"손에 든 망치로는 싸울 수 없다. 작업대를 고치면 무기를 만들 수 있다."] as Array[String], "시작하기")
@@ -470,7 +469,7 @@ func halt(on: bool) -> void:
 func _plan_night() -> void:
 	_raid = []
 	for w: Vector2 in raids[day - 1]:            # they come after noise: more people, more of them
-		_raid.append(Vector2(w.x, roundf(w.y * (0.38 + 0.16 * people.size()))))
+		_raid.append(Vector2(w.x, roundf(w.y * (0.26 + 0.2 * people.size()))))
 	_plan_day()
 	_wave = 0
 	_warned = -1

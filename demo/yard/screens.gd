@@ -149,12 +149,12 @@ func city(pick: String = "") -> void:
 		b.reset_size()
 		b.position = (left + (pl["map"] as Vector2) - b.size / 2.0).round()
 		if id == yard.help or id == yard.news:           # only today
-			var tag := yard._panel(Color(0.50, 0.12, 0.09) if id == yard.help else Color(0.42, 0.31, 0.08), Color(1.0, 0.78, 0.5))
-			tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			tag.add_child(yard._label("도움 요청 · 오늘만" if id == yard.help else "물건 많음 · 오늘만", 11, Color(1, 0.95, 0.85)))
-			_root.add_child(tag)
-			tag.reset_size()
-			tag.position = Vector2(b.position.x + b.size.x / 2.0 - tag.size.x / 2.0, b.position.y + b.size.y + 2).round()
+			var mark := _picture(_root, load(PLACES + ("mark_help.png" if id == yard.help else "mark_goods.png")))
+			var at := Vector2(b.position.x + b.size.x - 16.0, b.position.y - 24.0).round()
+			mark.position = at
+			var bob := mark.create_tween().set_loops()       # it bobs so the eye finds it
+			bob.tween_property(mark, "position:y", at.y - 4.0, 0.45).set_trans(Tween.TRANS_SINE)
+			bob.tween_property(mark, "position:y", at.y, 0.45).set_trans(Tween.TRANS_SINE)
 	var pl: Dictionary = Yard.PLACES[_pick]
 	var v := _box(Vector2(660, 34), Vector2(290, 0))
 	_text(v, String(pl["name"]), 17, GOLD)
