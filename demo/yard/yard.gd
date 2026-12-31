@@ -227,6 +227,7 @@ var honed := 0                           # the day the weapons were last seen to
 var _stray_at := 99.0                    # hour at which a few wander up the road in daylight
 var _beat := 0.0                         # the hammer's rhythm, 0-1
 var _tapped := false
+var _doing := {}                         # the job under the hammer
 var _hits := 0
 var _ring := 0.0                         # how fresh the last good blow is
 var plans: Array[String] = []            # blueprints in hand
@@ -1414,6 +1415,14 @@ func ghost_at(kind: String, m: Vector2) -> Vector2:
 	return Vector2(roundf((m.x - wide / 2.0) / 10.0) * 10.0, roundf((m.y + 10.0) / 10.0) * 10.0)
 
 
+## A heap in the way, or so close behind that it would be hidden.
+func _heap_in(feet: Rect2) -> bool:
+	for h in heaps:
+		if h != null and feet.grow_individual(4, 46, 4, 26).intersects(Rect2(h.position + Vector2(-44, -14), Vector2(88, 18))):
+			return true
+	return false
+
+
 func can_put(kind: String, at: Vector2) -> bool:
 	var feet := Rect2(at + Vector2(-44, -22), Vector2(88, 26))
 	if kind != "tower":
@@ -1427,6 +1436,8 @@ func can_put(kind: String, at: Vector2) -> bool:
 				return false
 		if absf(at.x - 420.0) < 70.0:                # the gate stays clear
 			return false
+	if _heap_in(feet):
+		return false
 	if feet.intersects(Rect2(284, 200, 140, 240)) and feet.intersects(Rect2(290, 330, 130, 90)):
 		return false                              # and so does the door
 	for x in range(int(feet.position.x / CELL), int((feet.end.x - 1) / CELL) + 1):
@@ -1447,7 +1458,8 @@ func can_put(kind: String, at: Vector2) -> bool:
 
 func put(kind: String, at: Vector2) -> bool:
 	if not can_put(kind, at):
-		_say("거기에는 놓을 수 없다.", 3.0)
+		var f: Rect2 = Rect2(-44, -22, 88, 26) if kind == "tower" else YardFacility.KINDS[kind]["feet"]
+		_say("더미가 가리고 있다. 먼저 뜯어내자." if _heap_in(Rect2(at + f.position, f.size)) else "거기에는 놓을 수 없다.", 3.0)
 		return false
 	placing = ""
 	if kind == "tower":
@@ -2004,6 +2016,7 @@ func _work(delta: float) -> void:
 		return
 	var t := _job_here()
 	if t.is_empty():
+		_doing = {}
 		if hero.guard:
 			return
 		_idle += delta
@@ -2026,6 +2039,10 @@ func _work(delta: float) -> void:
 		hero.path = [at]
 		return
 	hero.hammer = way
+	if not is_same(_doing, t):                  # down to work, however it was started: the menu is in the way
+		_doing = t
+		if not String(_picked.get("kind", "build")) in ["build", "person"]:
+			_close_menu()
 	t["left"] = float(t["left"]) - delta * (1.5 if made.has("steel") else 1.0)
 	_keep_time(t, delta)
 	if t["kind"] == "tower":
@@ -3883,6 +3900,10 @@ func _refresh_menu() -> void:
 		return
 	if kind == "person":
 		_picked["rect"] = people[i].body_rect()
+	# this very thing is being worked on and there is nothing else to choose: no menu
+	if not _doing.is_empty() and _doing["kind"] == kind and int(_doing["i"]) == i and hero.hammer != "" and (kind == "heap" or (kind == "tower" and not towers[i]) or (kind == "fac" and not facs[i].ready_now())):
+		_close_menu()
+		return
 	# walked away from it: close. Not while still on the way there.
 	var there := kind != "build" and kind != "person" and at_hand(kind, i)
 	if not _picked.has("from") or (there and not _picked.has("been")):
