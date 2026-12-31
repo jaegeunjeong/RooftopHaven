@@ -13,6 +13,7 @@ const GARAGE := Vector2(310, 236)
 var yard: Yard
 var open := false
 var _root: Control
+var on_map := false              # the city map is up: M closes it again
 var _free := false               # Esc closes it: nothing to answer
 var _pick := "store"
 var _team: Array[YardActor] = []
@@ -29,6 +30,7 @@ func _process(delta: float) -> void:
 
 func _start() -> Control:
 	_free = false
+	on_map = false
 	if _root:
 		_root.queue_free()
 	if not open:
@@ -53,6 +55,7 @@ func close() -> void:
 		_root.queue_free()
 		_root = null
 	_auto = -1.0
+	on_map = false
 	if open:
 		open = false
 		yard.halt(false)
@@ -123,6 +126,7 @@ func city(pick: String = "") -> void:
 		_team.clear()
 	_start()
 	_free = true
+	on_map = true
 	var left := Vector2(12, 92)
 	var head := yard._label("%d일째 %s · 어디로 보낼까?" % [yard.day, yard.clock_text(yard.hour)], 17, GOLD)
 	head.position = Vector2(14, 60)

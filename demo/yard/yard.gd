@@ -3292,7 +3292,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		mouse = _world_at(mm.position)
 		_hover = {} if aiming or placing != "" else _thing_at(mouse)
 	elif event is InputEventKey and event.pressed and not event.echo and screens.open:
-		if (event as InputEventKey).keycode == KEY_ESCAPE and screens.can_leave():
+		var k := (event as InputEventKey).keycode
+		if (k == KEY_ESCAPE and screens.can_leave()) or (k == KEY_M and screens.on_map):
 			screens.close()
 	elif event is InputEventKey and event.pressed and not event.echo:
 		match (event as InputEventKey).keycode:
@@ -3306,7 +3307,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_E:
 				_quick(true)
 			KEY_B:
-				_build_list()
+				if _picked.get("kind", "") == "build":
+					_close_menu()
+				else:
+					_build_list()
 			KEY_V:
 				next_weapon()
 			KEY_C:
