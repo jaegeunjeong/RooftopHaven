@@ -40,7 +40,7 @@ const FIX_HP := 70.0
 const BOLTS := 8
 ## Made at the bench.
 const CRAFT: Array[Dictionary] = [
-	{"id": "bolts", "at": "bench", "plan": "crossbow", "name": "볼트 8개", "cost": {"scrap": 1}, "secs": 4.0, "info": "석궁에 쓴다"},
+	{"id": "bolts", "at": "bench", "plan": "crossbow", "name": "볼트 8개", "cost": {"scrap": 1}, "secs": 4.0, "info": "석궁에 쓴다. 없으면 쏘지 못한다"},
 	{"id": "fire", "at": "bench", "name": "화염병 2개", "cost": {"cloth": 1, "fuel": 1}, "secs": 5.0, "info": "밤에 길바닥에 던진다"},
 	{"id": "pipe", "at": "bench", "name": "쇠파이프", "cost": {"scrap": 2}, "secs": 5.0, "info": "단단한 근접 무기"},
 	{"id": "spear", "at": "bench", "name": "긴 창", "cost": {"wood": 1, "scrap": 1}, "secs": 6.0, "info": "울타리 너머로 찌른다. 덜 다친다"},
@@ -2146,7 +2146,7 @@ func next_weapon() -> void:
 		if int(rack[w]) > 0 and w != gear:
 			give(hero, w)
 			_target = null
-			_say("%s 들었다. 다음 무기: V, 망치: X" % _j(WEAPONS[w]["name"], "을", "를"), 4.0)
+			_say("%s 들었다. %s" % [_j(WEAPONS[w]["name"], "을", "를"), "볼트가 없어 휘두르기만 한다. 작업대에서 볼트를 만들자." if w == "crossbow" and int(stock["bolts"]) <= 0 else "다음 무기: V, 망치: X"], 5.0)
 			return
 	if gear != "" and hero.weapon == "hammer":
 		swap_hands()
@@ -2443,6 +2443,8 @@ func _shoot(a: YardActor, reach: float) -> void:
 	var bolt := a.weapon == "crossbow" and int(stock["bolts"]) > 0
 	if bolt:
 		stock["bolts"] = int(stock["bolts"]) - 1
+		if int(stock["bolts"]) == 0:
+			_say("볼트가 떨어졌다! 이제 석궁으로는 쏘지 못하고 휘두르기만 한다.", 7.0)
 	a.cool = 1.5 * (1.0 + 0.45 * a.tired)
 	a.face = "right" if best.position.x > a.position.x + 60 else ("left" if best.position.x < a.position.x - 60 else "front")
 	a.play("shoot_front" if bolt else "throw_front", 0.7)
@@ -3587,7 +3589,7 @@ func _refresh_ui(delta: float) -> void:
 			l.text = text
 			l.modulate = Color(1.0, 0.42, 0.34) if int(stock[k]) < (people.size() if k == "food" else 1) else Color.WHITE
 		if RARE.has(k):
-			(l.get_parent() as Control).visible = int(stock[k]) > 0
+			(l.get_parent() as Control).visible = int(stock[k]) > 0 or (k == "bolts" and _bow() != null)
 	_drop_button.visible = not tasks.is_empty() and not _side.folded
 	_throw_button.disabled = int(stock["fire"]) <= 0
 	_throw_button.visible = is_night() or leaving
@@ -3601,6 +3603,11 @@ func _refresh_ui(delta: float) -> void:
 
 
 ## Two short lines for the side panel: what they are at, and the next thing worth knowing.
+## What is in hand; a crossbow without bolts is only a club, and says so.
+func _arms(a: YardActor) -> String:
+	return String(WEAPONS[a.weapon]["name"]) + (" (볼트 없음)" if a.weapon == "crossbow" and int(stock["bolts"]) <= 0 else "")
+
+
 func doing_lines(a: YardActor) -> Array[String]:
 	if a.down:
 		return ["쓰러졌다" if a.heal_at <= 0.0 else "누워 있음", "" if a.heal_at <= 0.0 else ("내일 일어남" if a.heal_at >= 24.0 else clock_text(a.heal_at) + " 일어남")]
@@ -3611,23 +3618,23 @@ func doing_lines(a: YardActor) -> Array[String]:
 		if a.care != "":
 			return [("누워서 쉬는 중" if a.asleep else "누우러 가는 중") if a.care == "rest" else ("먹으러 가는 중" if a.care == "eat" else "마시러 가는 중"), "바닥을 누르면 일어남" if a.asleep else ""]
 		return ["싸우는 중" if _target else ("자는 중" if a.asleep else ("가는 중" if a.moving() else (("망루 경비" if a.post >= 100 else "경비 · " + slots[a.post].title()) if a.guard and a.post >= 0 else "쉬는 중"))),
-				"하다 만 일 %d개" % tasks.size() if not tasks.is_empty() else String(WEAPONS[a.weapon]["name"]) + ("" if gear == "" else (" (X: %s)" % WEAPONS[gear if a.weapon == "hammer" else "hammer"]["name"]))]
+				"하다 만 일 %d개" % tasks.size() if not tasks.is_empty() else _arms(a) + ("" if gear == "" else (" (X: %s)" % WEAPONS[gear if a.weapon == "hammer" else "hammer"]["name"]))]
 	for t in trips:
 		if (t["who"] as Array).has(a):
 			return ["원정 " + String(PLACES[t["place"]]["name"]), clock_text(float(t["back"])) + " 돌아옴"]
 	if a.rally:
-		return ["싸우러 나섬", String(WEAPONS[a.weapon]["name"])]
+		return ["싸우러 나섬", _arms(a)]
 	if a.asleep and is_night():
 		return ["자는 중", "경보가 울리면 일어남" if cans else "깨워야 일어남"]
 	if a.care == "" and is_night() and not a.guard and not a.fighting:
 		if alarmed():
-			return ["경보 듣고 대기", String(WEAPONS[a.weapon]["name"])]
-		return ["깨어 있음", "빈 침대가 없음" if a.tired > 0.3 else String(WEAPONS[a.weapon]["name"])]
+			return ["경보 듣고 대기", _arms(a)]
+		return ["깨어 있음", "빈 침대가 없음" if a.tired > 0.3 else _arms(a)]
 	if a.care == "" and not is_night() and not a.fighting:
-		return ["일하는 중" if a.chore != "" and not a.moving() else ("둘러보는 중" if a.chore == "" else "일하러 가는 중"), "경비: 밤에 돌아감" if a.guard else String(WEAPONS[a.weapon]["name"])]
+		return ["일하는 중" if a.chore != "" and not a.moving() else ("둘러보는 중" if a.chore == "" else "일하러 가는 중"), "경비: 밤에 돌아감" if a.guard else _arms(a)]
 	if a.care != "" or a.fighting:
-		return ["몸을 지키는 중" if a.fighting else {"eat": "밥 먹는 중" if fac("stove") else "통조림 먹는 중", "drink": "물 마시는 중", "rest": "쉬면서 회복 중"}[a.care], "경비: 밤에 돌아감" if a.guard else String(WEAPONS[a.weapon]["name"])]
-	return [("망루 경비" if a.post >= 100 else "경비 · " + slots[a.post].title()) if a.guard and a.post >= 0 else ("자는 중" if a.asleep else "쉬는 중"), String(WEAPONS[a.weapon]["name"])]
+		return ["몸을 지키는 중" if a.fighting else {"eat": "밥 먹는 중" if fac("stove") else "통조림 먹는 중", "drink": "물 마시는 중", "rest": "쉬면서 회복 중"}[a.care], "경비: 밤에 돌아감" if a.guard else _arms(a)]
+	return [("망루 경비" if a.post >= 100 else "경비 · " + slots[a.post].title()) if a.guard and a.post >= 0 else ("자는 중" if a.asleep else "쉬는 중"), _arms(a)]
 
 
 ## Something is happening where the player is not looking: say so at that edge; click to go there.
@@ -3802,7 +3809,7 @@ func _draw_menu(kind: String, i: int) -> void:
 				v.add_child(_button("치우기" + (" (재료 절반 돌려받음)" if x.ready_now() else ""), clear_away.bind("fac", i), 12))
 		"person":
 			var a := people[i]
-			v.add_child(_label("%s · %s" % [a.title, WEAPONS[a.weapon]["name"]], 14, Color(0.98, 0.88, 0.62)))
+			v.add_child(_label("%s · %s" % [a.title, _arms(a)], 14, Color(0.98, 0.88, 0.62)))
 			if a.down:
 				v.add_child(_label("쓰러져 있다" if a.heal_at <= 0.0 else "누워 있다. %s에 일어난다." % ("내일 아침" if a.heal_at >= 24.0 else clock_text(a.heal_at)), 13))
 				if a.heal_at > 15.5:
