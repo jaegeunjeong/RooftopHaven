@@ -83,11 +83,84 @@ func _draw() -> void:
 	if yard.aiming:
 		var m := yard.mouse
 		var ok := m.y >= 604.0
-		draw_rect(Rect2(m + Vector2(-60, -22), Vector2(120, 44)), Color(1.0, 0.6, 0.2, 0.9) if ok else Color(0.7, 0.3, 0.3, 0.7), false, 2.0)
+		draw_set_transform(m, 0.0, Vector2(1.0, 0.37))      # where the fire will spread
+		draw_circle(Vector2.ZERO, 60.0, Color(1.0, 0.5, 0.15, 0.22) if ok else Color(0.7, 0.3, 0.3, 0.12))
+		draw_arc(Vector2.ZERO, 60.0, 0.0, TAU, 40, Color(1.0, 0.6, 0.2, 0.9) if ok else Color(0.7, 0.3, 0.3, 0.7), 2.5)
+		draw_set_transform(Vector2.ZERO)
 	for c in yard.chips:
 		draw_rect(Rect2((c["at"] as Vector2).round(), Vector2(3, 3)), c["col"])
-	var hot := yard.hover_rect()
-	if hot.size.x > 0.0:
-		draw_rect(hot, Color(1.0, 0.86, 0.45, 0.9), false, 2.0)
-	if yard.picked_rect().size.x > 0.0:
-		draw_rect(yard.picked_rect(), Color(1.0, 1.0, 1.0, 0.95), false, 2.0)
+	var picked := yard.picked_art()
+	var hot := yard.hover_art()
+	if hot != null and hot != picked:
+		_trace(hot, Color(1.0, 0.84, 0.48, 0.85))
+	if picked != null:                       # breathes a little, like lamplight
+		_trace(picked, Color(1.0, 0.93, 0.72, 0.82 + 0.18 * sin(Time.get_ticks_msec() * 0.005)))
+
+
+## A warm line along the outer edge of a picture, instead of a box around it.
+func _trace(sprite: Sprite2D, col: Color) -> void:
+	if sprite.texture == null:
+		return
+	var from := sprite.region_rect if sprite.region_enabled else Rect2(Vector2.ZERO, sprite.texture.get_size())
+	var line := _outline(sprite.texture, Rect2i(from))
+	var box := sprite.get_rect().grow(2.0)
+	if sprite.flip_h:
+		box.size.x = -box.size.x
+	draw_set_transform_matrix(get_global_transform().affine_inverse() * sprite.get_global_transform())
+	draw_texture_rect(line, box, false, col)
+	draw_set_transform_matrix(Transform2D.IDENTITY)
+
+
+var _lines := {}                         # picture and part of it -> its outline
+
+
+## Only what can be reached from outside counts, so gaps between the boards stay clean.
+func _outline(tex: Texture2D, part: Rect2i) -> Texture2D:
+	var key := "%d %s" % [tex.get_rid().get_id(), part]
+	if _lines.has(key):
+		return _lines[key]
+	var img := tex.get_image()
+	if img.is_compressed():
+		img.decompress()
+	img = img.get_region(part)
+	img.convert(Image.FORMAT_RGBA8)
+	var px := img.get_data()
+	var w := part.size.x + 4
+	var h := part.size.y + 4
+	var mark := PackedByteArray()            # 0 inside, 1 outside, 2 on the line, 3 its soft rim
+	mark.resize(w * h)
+	var todo := PackedInt32Array([0])
+	mark[0] = 1
+	while not todo.is_empty():
+		var at := todo[-1]
+		todo.resize(todo.size() - 1)
+		var x := at % w
+		var y := at / w
+		for n: int in [at - 1 if x > 0 else -1, at + 1 if x < w - 1 else -1, at - w if y > 0 else -1, at + w if y < h - 1 else -1]:
+			if n < 0 or mark[n] != 0:
+				continue
+			var nx := n % w - 2
+			var ny := n / w - 2
+			if nx >= 0 and ny >= 0 and nx < part.size.x and ny < part.size.y and px[(ny * part.size.x + nx) * 4 + 3] > 0:
+				continue
+			mark[n] = 1
+			todo.append(n)
+	for step: int in [2, 3]:                 # grow outward, one pixel at a time
+		for y in h:
+			for x in w:
+				var at := y * w + x
+				if mark[at] != 1:
+					continue
+				var next := 0 if step == 2 else 2
+				if (x > 0 and mark[at - 1] == next) or (x < w - 1 and mark[at + 1] == next) or (y > 0 and mark[at - w] == next) or (y < h - 1 and mark[at + w] == next):
+					mark[at] = step
+	var out := PackedByteArray()
+	out.resize(w * h * 4)
+	for at in w * h:
+		if mark[at] >= 2:
+			out[at * 4] = 255
+			out[at * 4 + 1] = 255
+			out[at * 4 + 2] = 255
+			out[at * 4 + 3] = 255 if mark[at] == 2 else 90
+	_lines[key] = ImageTexture.create_from_image(Image.create_from_data(w, h, false, Image.FORMAT_RGBA8, out))
+	return _lines[key]

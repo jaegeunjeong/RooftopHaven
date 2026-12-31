@@ -3397,12 +3397,26 @@ func _car_state() -> String:
 	return "찌그러졌다" if car_hp > 50.0 else ("크게 부서졌다" if car_hp > 0.0 else "못 쓰게 됐다")
 
 
-func hover_rect() -> Rect2:
-	return _hover.get("rect", Rect2())
+## The picture of what the mouse is over, and of what is picked: the overlay traces their shape.
+func hover_art() -> Sprite2D:
+	return _art_of(_hover)
 
 
-func picked_rect() -> Rect2:
-	return _picked.get("rect", Rect2())
+func picked_art() -> Sprite2D:
+	return _art_of(_picked)
+
+
+func _art_of(t: Dictionary) -> Sprite2D:
+	var i := int(t.get("i", 0))
+	match String(t.get("kind", "")):
+		"foe": return foes[i]._sprite if i >= 0 and i < foes.size() else null
+		"person": return people[i]._sprite if i < people.size() and people[i].visible else null
+		"trader": return _trader_man._sprite if _trader_man != null else null
+		"tower": return _tower_art[i]
+		"fac": return facs[i]._art if i < facs.size() else null
+		"slot": return slots[i].sprite
+		"car": return _car_art
+	return null
 
 
 func _click(p: Vector2) -> void:
