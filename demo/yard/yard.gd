@@ -289,6 +289,8 @@ var _cam_y := 0.0
 var _zoom := 1.5
 var _follow := true                      # the view stays on the hero until the player looks elsewhere
 var _in_raid := false
+var _mixed := {}                         # wave -> who is in it
+var _met_kinds: Array[String] = []       # kinds of infected already pointed out
 var _far_zoom := 0.0                     # what to go back to after a raid
 var _grid := AStarGrid2D.new()
 var _idle := 0.0                         # how long the hero has stood with nothing to do
@@ -496,6 +498,7 @@ func _plan_night() -> void:
 		_raid.append(Vector2(w.x, _crowd(w.y)))
 	_plan_day()
 	_wave = 0
+	_mixed.clear()
 	_warned = -1
 	_known = false
 	_sign_said = false
@@ -2621,16 +2624,16 @@ func _hurt_person(a: YardActor, dmg: float) -> void:
 func _spawn(delta: float) -> void:
 	if _wave < _raid.size():
 		var at: float = _raid[_wave].x
-		var many := int(_raid[_wave].y)
+		var horde: Array[String] = _horde(_wave) if hour >= at - 0.5 else ([] as Array[String])
 		if (cans or _known) and _warned < _wave and hour >= at - 0.5:
 			_warned = _wave
 			var up := _alarm_wakes() if cans else 0
-			_say("깡통이 흔들린다! 곧 %s에서 %d마리.%s" % [_side_name(_wave), many, " 자던 동료 %d명이 일어났다." % up if up > 0 else ""] if cans else "무전에서 들은 무리다! 곧 %s에서 온다" % _side_name(_wave), 9.0)
+			_say("깡통이 흔들린다! 곧 %s에서 %d마리%s.%s" % [_side_name(_wave), horde.size(), ", 무장한 놈 %d" % horde.count("d") if horde.has("d") else "", " 자던 동료 %d명이 일어났다." % up if up > 0 else ""] if cans else "무전에서 들은 무리다! 곧 %s에서 온다" % _side_name(_wave), 9.0)
 			if _rush:
 				_set_speed(1.0)
 		if hour >= at:
-			for k in many:
-				_foe(Vector2(clampf(_sides[_wave] + _rng.randf_range(-230, 230), 30, 930), 712 + k * 13))
+			for k in horde.size():
+				_foe(Vector2(clampf(_sides[_wave] + _rng.randf_range(-230, 230), 30, 930), 712 + k * 13), horde[k])
 			_wave += 1
 			if _rush:
 				_set_speed(1.0)
@@ -2644,6 +2647,11 @@ func _spawn(delta: float) -> void:
 				_far_zoom = _zoom
 				_zoom = 1.0
 			_say(("%s 번째 무리가 온다! (%d/%d)" % [["첫", "두", "세"][_wave - 1], _wave, _raid.size()] if leaving else "길에서 감염체가 온다!") + (" 자는 사람 %d명은 깨워야 한다." % sound if sound > 0 else ""), 7.0)
+			for b: String in ["d", "c"]:             # the first time a new kind shows up
+				if horde.has(b) and not b in _met_kinds:
+					_met_kinds.append(b)
+					_say("무장한 감염체다! 느리지만 튼튼하고 울타리를 세게 부순다. 못판자도 안 통한다." if b == "d" else "뛰는 감염체가 섞여 있다! 약하지만 훨씬 빨리 온다.", 9.0)
+					break
 	if not foes.is_empty():
 		_in_raid = true
 	for e in foes.duplicate():
@@ -2684,12 +2692,34 @@ func _side_name(w: int) -> String:
 	return "왼쪽" if _sides[w] < 300 else ("오른쪽" if _sides[w] > 600 else "가운데")
 
 
-func _foe(at: Vector2) -> void:
+## Who is in this wave: plain ones (a, b), from the fifth day runners (c), from the eighth armoured
+## ones (d), who count for two. Settled once, so the warning tells the truth.
+func _horde(w: int) -> Array[String]:
+	if _mixed.has(w):
+		return _mixed[w]
+	var left := int(_raid[w].y)
+	var out: Array[String] = []
+	var heavy := 0
+	if left >= 4 and ((leaving and w == _raid.size() - 1) or (day >= 8 and _rng.randf() < 0.55)):
+		heavy = 1 if left < 9 else 2
+	for k in heavy:
+		out.append("d")
+		left -= 2
+	for k in left:
+		out.append("c" if (day >= 5 or leaving) and _rng.randf() < 0.25 else ["a", "b"][_rng.randi() % 2])
+	_mixed[w] = out
+	return out
+
+
+func _foe(at: Vector2, kind: String = "") -> void:
+	if kind == "":
+		kind = ["a", "b"][_rng.randi() % 2]
 	var e := YardActor.new()
-	e.setup("infected", PEOPLE + "infected/infected_%s_" % ["a", "b"][_rng.randi() % 2], at)
-	e.hp = 32.0
-	e.max_hp = 32.0
-	e.speed = _rng.randf_range(24.0, 34.0)
+	e.setup("infected", PEOPLE + "infected/infected_%s_" % kind, at)
+	e.breed = kind
+	e.hp = {"c": 22.0, "d": 62.0}.get(kind, 32.0)
+	e.max_hp = e.hp
+	e.speed = _rng.randf_range(24.0, 34.0) * float({"c": 2.1, "d": 0.75}.get(kind, 1.0))
 	e.goal = _weak_spot(at.x)
 	for s in slots:
 		if s.lure and _rng.randf() < 0.65:
@@ -2714,7 +2744,7 @@ func _weak_spot(x: float) -> int:
 func _foe_turn(e: YardActor, _delta: float) -> void:
 	if e.goal >= 0:
 		var s := slots[e.goal]
-		if s.trap == "nails" and not e.nailed and e.position.y < 662.0:
+		if s.trap == "nails" and e.breed != "d" and not e.nailed and e.position.y < 662.0:
 			e.nailed = true
 			e.speed *= 0.5
 			_wear_trap(s)
@@ -2736,7 +2766,7 @@ func _foe_turn(e: YardActor, _delta: float) -> void:
 				if (a.at_slot == s.index if a.guard else (a == hero and a.position.y > 555.0 and absf(a.position.x - s.rect().get_center().x) < 60.0)) and not a.moving() and a.lift < 20.0:
 					if _rng.randf() < (0.15 if a.weapon == "spear" or a.weapon == "crossbow" else 0.40):
 						_hurt_person(a, 2.0)
-			_hurt_slot(s, 5.0)
+			_hurt_slot(s, float({"c": 4.0, "d": 9.0}.get(e.breed, 5.0)))
 			var cut := 0.0
 			if s.level == 3:
 				cut += 3.0                # the wire cuts whoever leans on it
@@ -2990,6 +3020,7 @@ func depart() -> void:
 		_raid.append(Vector2(hour + w.x, _crowd(w.y)))
 		_sides.append([200.0, 480.0, 760.0][_rng.randi() % 3])
 	_wave = 0
+	_mixed.clear()
 	_warned = -1
 	_guest = {}
 	_alarm_wakes()
@@ -3030,12 +3061,24 @@ func _escape() -> void:
 		_zoom = 1.0
 		_follow = false
 		_cam_y = 700.0
+		_cam_x = 480.0
 		_car_art.position = Vector2(140, 672)
 		_car_glow.reparent(_car_art)
-		_car_glow.position = Vector2(0, -136))
+		_car_glow.position = Vector2(0, -136)
+		_car_art.texture = load(ART + "car/car_drive.png")
+		_car_art.hframes = 6
+		var dust := Sprite2D.new()
+		dust.texture = load(ART + "car/dust_drive.png")
+		dust.hframes = 6
+		dust.centered = false
+		dust.position = Vector2(-44, -44)
+		_car_art.add_child(dust)
+		var roll := _car_art.create_tween().set_loops()
+		roll.tween_callback(func() -> void:
+			_car_art.frame = (_car_art.frame + 1) % 6
+			dust.frame = (dust.frame + 1) % 6).set_delay(0.07))
 	tw.tween_property(dark, "color:a", 0.0, 0.8)
 	tw.tween_property(_car_art, "position:x", 1010.0, 4.2).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	tw.parallel().tween_method(func(t: float) -> void: _car_art.position.y = 672.0 + roundf(absf(sin(t * 34.0)) * 1.4), 0.0, 1.0, 4.2)
 	tw.tween_interval(0.5)
 	tw.tween_callback(func() -> void:
 		top.queue_free()

@@ -57,6 +57,7 @@ var _dir := Vector2.DOWN
 var _act := ""               # a one-off action being played
 var _act_t := 0.0
 var _act_len := 0.5
+var breed := ""               # which kind of infected
 var freeze_last := false      # stay on the last frame (a body on the ground)
 
 
@@ -149,7 +150,7 @@ func _show() -> void:
 			flip = _dir.x < 0.0
 		else:
 			a = "walk_front" if _dir.y > 0.0 else "walk_back"
-		var stride := 75.0                   # pixels covered by one full stride
+		var stride := 110.0 if breed == "c" else 75.0      # pixels covered by one full stride
 		if running and _sheets.has(a.replace("walk", "run")):
 			a = a.replace("walk", "run")
 			stride = 104.0
