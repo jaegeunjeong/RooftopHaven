@@ -170,9 +170,8 @@ class Slot extends RefCounted:
 	var open := false                        # the gate, while someone walks through
 	var fall_t := 99.0                       # seconds since it came down, for the collapse
 	var fell := ""
-	var trap := ""
-	var trap_left := 0
-	var trap_art: Sprite2D
+	var traps := {}                      # nails, spikes -> uses left; both can stand at one piece
+	var trap_art: Array[Sprite2D] = []
 	var lure := false
 	var lure_art: Sprite2D
 
@@ -1593,19 +1592,20 @@ func _dress(s: Slot) -> void:
 
 ## A trap or lure appears where it was set; used-up or broken ones go away.
 func _dress_trap(s: Slot) -> void:
-	if s.trap_art:
-		s.trap_art.queue_free()
-		s.trap_art = null
-	if s.trap != "":
-		s.trap_art = Sprite2D.new()
-		s.trap_art.texture = load(ART + "defense/%s_%d.png" % [s.trap, 1 if s.trap_left * 2 > int(TRAPS[s.trap]["uses"]) else 2])
-		s.trap_art.centered = false
-		s.trap_art.position = Vector2(s.index * 120.0, 626)
-		if s.trap == "nails":
-			_floor.add_child(s.trap_art)
+	for old in s.trap_art:
+		old.queue_free()
+	s.trap_art.clear()
+	for id: String in s.traps:
+		var art := Sprite2D.new()
+		art.texture = load(ART + "defense/%s_%d.png" % [id, 1 if int(s.traps[id]) * 2 > int(TRAPS[id]["uses"]) else 2])
+		art.centered = false
+		art.position = Vector2(s.index * 120.0, 626)
+		if id == "nails":
+			_floor.add_child(art)
 		else:
-			s.trap_art.offset = Vector2(0, -44)
-			_sort.add_child(s.trap_art)
+			art.offset = Vector2(0, -44)
+			_sort.add_child(art)
+		s.trap_art.append(art)
 	if s.lure_art:
 		s.lure_art.queue_free()
 		s.lure_art = null
@@ -1885,9 +1885,9 @@ func _can_set(i: int, id: String) -> bool:
 	if id == "lure" and not plans.has("lure"):
 		return false
 	for t in tasks:
-		if t["kind"] == "trap" and int(t["i"]) == i and (t["id"] == "lure") == (id == "lure"):
+		if t["kind"] == "trap" and int(t["i"]) == i and t["id"] == id:
 			return false
-	return not slots[i].lure if id == "lure" else slots[i].trap == ""
+	return not slots[i].lure if id == "lure" else not slots[i].traps.has(id)
 
 
 func _planned(i: int) -> int:
@@ -2049,8 +2049,7 @@ func _work(delta: float) -> void:
 						_dress_trap(o)
 				slots[i].lure = true
 			else:
-				slots[i].trap = t["id"]
-				slots[i].trap_left = int(TRAPS[t["id"]]["uses"])
+				slots[i].traps[t["id"]] = int(TRAPS[t["id"]]["uses"])
 			_dress_trap(slots[i])
 		"make":
 			if CRAFT[i].has("once"):
@@ -2774,10 +2773,10 @@ func _weak_spot(x: float) -> int:
 func _foe_turn(e: YardActor, _delta: float) -> void:
 	if e.goal >= 0:
 		var s := slots[e.goal]
-		if s.trap == "nails" and e.breed != "d" and not e.nailed and e.position.y < 662.0:
+		if s.traps.has("nails") and e.breed != "d" and not e.nailed and e.position.y < 662.0:
 			e.nailed = true
 			e.speed *= 0.5
-			_wear_trap(s)
+			_wear_trap(s, "nails")
 			_hurt_foe(e, 10.0)
 			return
 		if e.moving():
@@ -2800,9 +2799,9 @@ func _foe_turn(e: YardActor, _delta: float) -> void:
 			var cut := 0.0
 			if s.level == 3:
 				cut += 3.0                # the wire cuts whoever leans on it
-			if s.trap == "spikes":
+			if s.traps.has("spikes"):
 				cut += 5.0
-				_wear_trap(s)
+				_wear_trap(s, "spikes")
 			if cut > 0.0:
 				_hurt_foe(e, cut)
 			return
@@ -2965,11 +2964,13 @@ func _process(delta: float) -> void:
 	_refresh_ui(delta)
 
 
-func _wear_trap(s: Slot) -> void:
-	s.trap_left -= 1
-	if s.trap_left <= 0:
-		s.trap = ""
-		_dress_trap(s)
+func _wear_trap(s: Slot, id: String) -> void:
+	var was := int(s.traps[id])
+	s.traps[id] = was - 1
+	if was <= 1:
+		s.traps.erase(id)
+	if was <= 1 or was * 2 > int(TRAPS[id]["uses"]) and (was - 1) * 2 <= int(TRAPS[id]["uses"]):
+		_dress_trap(s)                       # gone, or worn enough to show
 
 
 func _fly(delta: float) -> void:
@@ -3692,7 +3693,7 @@ func _refresh_menu() -> void:
 		return
 	var key := "%s %d %s %s %s %d" % [kind, i, stock, rack, towers, tasks.size()]
 	if kind == "slot":
-		key += " %d %s %s %s" % [_planned(i), slots[i].hp >= slots[i].max_hp(), slots[i].trap, slots[i].lure]
+		key += " %d %s %s %s" % [_planned(i), slots[i].hp >= slots[i].max_hp(), slots[i].traps, slots[i].lure]
 	for a in people:
 		key += "%d%s%s%s%s%s" % [a.post, a.down, a.guard, a.weapon, a.trip, a.heal_at]
 		key += str(a.asleep)
@@ -3735,6 +3736,8 @@ func _draw_menu(kind: String, i: int) -> void:
 				_order_button(v, String(STEPS[n + 1]["name"]), STEPS[n + 1]["cost"], "up", i)
 			if s.level >= 0 and s.hp < s.max_hp():
 				_order_button(v, "고치기", FIX_COST, "fix", i)
+			for id: String in s.traps:
+				v.add_child(_label("%s · %d번 더 쓸 수 있다" % ["못 판자" if id == "nails" else "가시 말뚝", int(s.traps[id])], 11, Color(0.66, 0.9, 0.86)))
 			for id: String in TRAPS:
 				if _can_set(i, id):
 					_order_button(v, String(TRAPS[id]["name"]), TRAPS[id]["cost"], "trap", i, id)
