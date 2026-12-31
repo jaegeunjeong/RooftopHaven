@@ -53,6 +53,21 @@ func _draw() -> void:
 		_word(l[0] + Vector2(0, -34), l[1], Color(1.0, 0.86, 0.5))
 	if yard.hint() != "":
 		_word(yard.hero.position + Vector2(0, -90), yard.hint(), Color(1.0, 0.94, 0.75))
+	var beat := yard.beat()
+	if beat >= 0.0:                          # the ring closes on the hammer: E when they meet
+		var c := yard.hero.position + Vector2(0, -108)
+		var near := absf(beat - 0.7) <= Yard.SWEET
+		draw_arc(c, 8.0, 0.0, TAU, 20, Color(0.06, 0.05, 0.05, 0.8), 5.0)
+		draw_arc(c, 8.0, 0.0, TAU, 20, Color(1.0, 0.86, 0.5) if near else Color(0.72, 0.62, 0.45), 2.5)
+		if beat < 0.7 + Yard.SWEET:
+			draw_arc(c, 8.0 + maxf(0.0, 0.7 - beat) * 26.0, 0.0, TAU, 28, Color(1.0, 0.72, 0.35, 0.35 + beat * 0.7), 1.5)
+		if yard._ring > 0.0:
+			draw_arc(c, 8.0 + (1.0 - yard._ring) * 16.0, 0.0, TAU, 28, Color(1.0, 0.95, 0.75, yard._ring), 3.0)
+		var need := yard.need_hits(yard._job_here())
+		for k in need:                       # good blows so far
+			draw_circle(c + Vector2((k - (need - 1) / 2.0) * 9.0, 17), 3.4, Color(0.06, 0.05, 0.05, 0.85))
+			draw_circle(c + Vector2((k - (need - 1) / 2.0) * 9.0, 17), 2.2, Color(1.0, 0.82, 0.4) if yard._hits > k else Color(0.36, 0.32, 0.28))
+		_word(c + Vector2(22, 5), "E", Color(1.0, 0.94, 0.75) if near else Color(0.7, 0.65, 0.55))
 	var go := yard.goal_mark()
 	if go.x >= 0.0:                          # where the hero is headed
 		var k := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.008)
