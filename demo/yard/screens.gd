@@ -141,8 +141,13 @@ func city(pick: String = "") -> void:
 		m.position = (left + GARAGE.lerp(to, 1.0 - absf(k * 2.0 - 1.0)) - Vector2(12, 12)).round()
 	for id: String in Yard.PLACES:
 		var pl: Dictionary = Yard.PLACES[id]
-		var b := yard._button("%s\n%d시간" % [pl["name"], int(yard.trip_hours(id))], func() -> void: city(id), 12)
-		b.icon = load(PLACES + "marker_%s.png" % pl["icon"])
+		var known := yard.open_places.has(id)
+		var b := yard._button("%s\n%d시간" % [pl["name"], int(yard.trip_hours(id))] if known else "  ?  ", func() -> void: city(id), 12 if known else 18)
+		if known:
+			b.icon = load(PLACES + "marker_%s.png" % pl["icon"])
+		else:
+			b.self_modulate = Color(0.55, 0.55, 0.6, 0.92)
+			b.add_theme_color_override("font_color", Color(0.72, 0.70, 0.66))
 		b.toggle_mode = true
 		b.set_pressed_no_signal(id == _pick)
 		_root.add_child(b)
@@ -157,10 +162,19 @@ func city(pick: String = "") -> void:
 			bob.tween_property(mark, "position:y", at.y, 0.45).set_trans(Tween.TRANS_SINE)
 	var pl: Dictionary = Yard.PLACES[_pick]
 	var v := _box(Vector2(660, 34), Vector2(290, 0))
+	if not yard.open_places.has(_pick):          # nobody knows the way yet
+		_text(v, "아직 길을 모르는 곳", 17, GOLD)
+		_picture(v, load(PLACES + "place_%s.png" % pl["icon"]), Rect2(24, 34, 272, 128)).modulate = Color(0.10, 0.10, 0.13)
+		var before: String = Yard.ROADS[_pick]
+		_text(v, "%s 다녀오면 이쪽 길을 찾을 수 있다." % yard._j(Yard.PLACES[before]["name"], "을", "를") if yard.open_places.has(before) else "가까운 곳부터 하나씩 길을 찾아야 한다.", 13, SOFT, 272)
+		if not yard._road_heard:
+			_text(v, "통신탑을 세우면 무전으로 길 하나를 바로 들을 수 있다.", 12, SOFT, 272)
+		v.add_child(yard._button("닫기", close, 14))
+		return
 	_text(v, String(pl["name"]), 17, GOLD)
 	_picture(v, load(PLACES + "place_%s.png" % pl["icon"]), Rect2(24, 34, 272, 128))
 	_text(v, String(pl["info"]), 12, SOFT, 272)
-	_text(v, "위험: %s%s" % [["낮음", "보통", "높음"][int(pl["danger"])], " · 한 번 털어서 적게 남음" if int(yard.visits.get(_pick, 0)) > 0 else ""], 12,
+	_text(v, "위험: %s%s" % [["낮음", "보통", "높음"][int(pl["danger"])], " · 털어서 적게 남음. 며칠 두면 다시 찬다" if float(yard.emptied.get(_pick, 0.0)) > 0.4 else ""], 12,
 			RED if int(pl["danger"]) == 2 else SOFT)
 	if _pick == yard.help:
 		_text(v, "도와 달라는 무전이 왔다. 구하면 추가 보상이 있다. 한 시간 더 걸린다.", 12, Color(1.0, 0.62, 0.5), 272)
@@ -331,7 +345,7 @@ func returned(t: Dictionary, loot: Dictionary, notes: Array[String], plan: Strin
 		_picture(row, load("res://art/items/%s.png" % Yard.PLANS[plan]["icon"])).modulate = Color(0.75, 0.9, 1.0)
 		_text(row, "설계도: %s\n%s" % [Yard.PLANS[plan]["name"], Yard.PLANS[plan]["info"]], 12, Color(0.86, 0.94, 1.0), 264)
 	for n in notes:
-		_text(v, n, 12, SOFT, 320)
+		_text(v, n, 14 if n.contains("가는 길을 찾았다") else 12, GOLD if n.contains("가는 길을 찾았다") else SOFT, 320)
 	v.add_child(yard._button("창고에 넣기", close, 14))
 	_by_itself(close, 3.0)
 
