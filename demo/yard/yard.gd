@@ -3854,7 +3854,8 @@ func _draw_menu(kind: String, i: int) -> void:
 				elif armors > 0:
 					v.add_child(_button("누빈 작업복 입히기 (%d벌)" % armors, func() -> void:
 						armors -= 1
-						a.armor = true))
+						a.wear()
+						_say("%s 누빈 작업복을 입었다. 35%% 덜 다친다." % _j(a.title, "이", "가"), 5.0)))
 				for w: String in rack:
 					if int(rack[w]) > 0:
 						v.add_child(_button(("%s 들기 (%d개, V)" if a == hero else "%s 쥐여 주기 (%d개)") % [WEAPONS[w]["name"], int(rack[w])], give.bind(a, w)))
@@ -3987,7 +3988,7 @@ func _play_bot(delta: float) -> void:
 			post_to(a, 100)
 		if armors > 0 and not a.armor:
 			armors -= 1
-			a.armor = true
+			a.wear()
 	for f in foes:                             # fire where they crowd
 		var crowd := 0
 		for o in foes:

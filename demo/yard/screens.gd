@@ -230,7 +230,7 @@ func radio(t: Dictionary, ev: Dictionary) -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
 	v.add_child(row)
-	_picture(row, load(PEOPLE + a.who + "/idle_front.png"), Rect2(28, 5, 40, 36), 2.0)
+	_picture(row, a.portrait(), Rect2(28, 5, 40, 36), 2.0)
 	_text(row, "“%s”" % ev["text"], 14, Color(0.95, 0.93, 0.88), 232)
 	for k in 2:
 		v.add_child(yard._button(String(ev["pick"][k]), _answer.bind(t, ev, k), 14))

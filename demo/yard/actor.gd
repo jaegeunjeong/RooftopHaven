@@ -29,7 +29,8 @@ var trip := false            # on an expedition, from the moment they set out
 var away := false            # out of sight
 var care := ""               # off duty: "eat", "drink" or "rest"
 var care_t := 0.0
-var armor := false           # wears the padded suit
+var armor := false           # wears the padded suit: put it on with wear()
+var _base := ""
 var rally := false           # not a guard, but awake when the infected came: fights until it is over
 var prey: Node2D             # the infected this one was told to take
 var charge := false          # called out by the hero: goes any distance
@@ -65,6 +66,7 @@ var freeze_last := false      # stay on the last frame (a body on the ground)
 func setup(p_who: String, base: String, at: Vector2) -> void:
 	who = p_who
 	position = at
+	_base = base
 	for a: String in ["walk_front", "walk_back", "walk_right", "idle_front", "idle_back", "idle_right", "hammer_back", "hammer_right",
 			"sparks_back", "sparks_right", "fix_right", "work_back", "car_right", "run_front", "run_back", "run_right",
 			"swing_front", "swing_right", "thrust_front", "shoot_front", "throw_front", "hurt_front", "down", "sleep",
@@ -85,6 +87,19 @@ func setup(p_who: String, base: String, at: Vector2) -> void:
 	_spark.material = glow
 	add_child(_spark)
 	_show()
+
+
+## The padded suit goes on, and shows in every move.
+func wear() -> void:
+	armor = true
+	for a: String in _sheets:
+		if ResourceLoader.exists(_base + "padded/" + a + ".png"):
+			_sheets[a] = load(_base + "padded/" + a + ".png")
+	_show()
+
+
+func portrait() -> Texture2D:
+	return _sheets["idle_front"]
 
 
 func arm(p_weapon: String) -> YardActor:

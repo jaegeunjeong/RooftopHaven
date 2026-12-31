@@ -52,7 +52,7 @@ func _process(delta: float) -> void:
 	_t += delta
 	while _faces.size() < yard.people.size():      # someone joined
 		var a := yard.people[_faces.size()]
-		_faces.append(load(YardScreens.PEOPLE + a.who + "/idle_front.png"))
+		_faces.append(a.portrait())
 		_was.append(a.hp)
 		_flash.append(1.0 if _faces.size() > 2 else 0.0)
 	for i in yard.people.size():
@@ -94,7 +94,7 @@ func _draw_card(i: int, a: YardActor) -> void:
 	draw_rect(r, back)
 	draw_rect(r, Color(1.0, 0.86, 0.45) if i == _hot else Color(0.33, 0.28, 0.21), false, 1.0)
 	var pale := Color(0.5, 0.5, 0.52) if a.away or a.down else Color.WHITE
-	draw_texture_rect_region(_faces[i], Rect2(r.position + Vector2(0 if folded else 3, 2), Vector2(38, 34)), Rect2(29, 6, 38, 34), pale)
+	draw_texture_rect_region(yard.people[i].portrait(), Rect2(r.position + Vector2(0 if folded else 3, 2), Vector2(38, 34)), Rect2(29, 6, 38, 34), pale)
 	var gauges := [a.hp / a.max_hp, a.food, a.water, 1.0 - a.tired]
 	if folded:
 		for g in 4:
