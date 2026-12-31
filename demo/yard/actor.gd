@@ -51,6 +51,7 @@ var _sheets: Dictionary = {}
 var _hands: Dictionary = {}
 var _sprite := Sprite2D.new()
 var _held: Sprite2D
+var _fist: Sprite2D           # the fingers, drawn again over the grip
 var _spark := Sprite2D.new()
 var _anim := randf() * 2.0
 var _dir := Vector2.DOWN
@@ -91,6 +92,10 @@ func arm(p_weapon: String) -> YardActor:
 	if _held == null:
 		_held = Sprite2D.new()
 		add_child(_held)
+		_fist = Sprite2D.new()
+		_fist.centered = false
+		_fist.region_enabled = true
+		add_child(_fist)
 	return self
 
 
@@ -179,16 +184,33 @@ func _show() -> void:
 	_hold(a, f, flip)
 
 
+## How a thing hangs in the hand of someone who is not striking: head down in front and behind,
+## pointing forward from the side and rising with the arm. A spear stands upright, or level.
+func _carry(a: String, x: float) -> float:
+	var side := a.ends_with("right")
+	if weapon == "crossbow":
+		return 0.0
+	if weapon == "spear":
+		return 90.0 + (48.0 - x) * 0.4 if side else 0.0
+	if side:
+		return 118.0 - (x - 48.0) * 1.3
+	return 188.0 if a.ends_with("front") else 172.0
+
+
 func _hold(a: String, f: int, flip: bool) -> void:
 	if _held == null:
 		return
-	_held.visible = (guard or trip or fighting) and not (asleep and not moving()) and not down and a != hammer and _hands.has(a) and not a.ends_with("back") and a != "throw_front"
+	_held.visible = (guard or trip or fighting) and not (asleep and not moving()) and not down and a != hammer and _hands.has(a) and not (a.ends_with("back") and not a.begins_with("walk") and not a.begins_with("idle") and not a.begins_with("run")) and a != "throw_front"
+	_fist.visible = false
 	if not _held.visible:
 		return
 	var hand: Dictionary = _hands[a][f]["right"]
 	var at := Vector2(float(hand["x"]) - 48.0, float(hand["y"]) - 88.0)
 	var turn := deg_to_rad(float(hand["angle"]))
 	var art := weapon
+	var easy := a.begins_with("walk") or a.begins_with("idle") or a.begins_with("run") or a.begins_with("hurt")
+	if easy:
+		turn = deg_to_rad(_carry(a, float(hand["x"])))
 	if a == "thrust_front" or a == "shoot_front":      # held in both hands, pointing at the road
 		art = weapon + "_front"
 		turn = 0.0
@@ -199,6 +221,14 @@ func _hold(a: String, f: int, flip: bool) -> void:
 	_held.position = Vector2(-at.x if flip else at.x, at.y - lift)
 	_held.rotation = -turn if flip else turn
 	_held.flip_h = flip
+	move_child(_held, 0 if a.ends_with("back") else _spark.get_index())      # seen from behind, the body hides it
+	if easy and not a.ends_with("back"):
+		var at_px := Vector2(float(hand["x"]) - 4.0, float(hand["y"]) - 4.0)
+		_fist.visible = true
+		_fist.texture = _sheets[a]
+		_fist.region_rect = Rect2(f * 96 + at_px.x, at_px.y, 9, 9)
+		_fist.flip_h = flip
+		_fist.position = Vector2(39.0 - at_px.x if flip else at_px.x - 48.0, at_px.y - 88.0 - lift)
 
 
 func _draw() -> void:

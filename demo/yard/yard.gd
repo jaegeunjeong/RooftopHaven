@@ -51,6 +51,8 @@ const CRAFT: Array[Dictionary] = [
 	{"id": "tips", "at": "bench2", "plan": "tips", "once": true, "name": "쇠촉 틀", "cost": {"scrap": 3, "parts": 1}, "secs": 9.0, "info": "볼트의 공격력 17 → 24"},
 	{"id": "edge", "at": "bench2", "plan": "edge", "once": true, "name": "숫돌 바퀴", "cost": {"scrap": 3, "wood": 1}, "secs": 9.0, "info": "모든 근접 무기가 25% 강해진다"},
 	{"id": "filter", "at": "bench2", "plan": "filter", "once": true, "name": "정수 필터", "cost": {"cloth": 1, "parts": 1}, "secs": 8.0, "info": "빗물통마다 물 +1"},
+	{"id": "bat", "at": "bench", "name": "나무 방망이", "cost": {"wood": 2}, "secs": 4.0, "info": "약하지만 고철이 안 든다"},
+	{"id": "hatchet", "at": "bench", "name": "손도끼", "cost": {"wood": 1, "scrap": 3}, "secs": 7.0, "info": "근접 무기 중 가장 아프다"},
 ]
 ## Blueprints: found on expeditions, in any order. Each opens something new.
 const PLANS := {
@@ -61,7 +63,7 @@ const PLANS := {
 	"edge": {"name": "숫돌 바퀴", "icon": "hatchet", "info": "기계 작업대에서 무기 날을 세울 수 있다"},
 	"filter": {"name": "정수 필터", "icon": "water_filter", "info": "기계 작업대에서 빗물통을 강화할 수 있다"},
 	"wire": {"name": "철조망 울타리", "icon": "spike_trap", "info": "철판 울타리에 철조망을 두를 수 있다"},
-	"lure": {"name": "라디오 미끼", "icon": "radio_lure", "info": "울타리에 감염체를 꾀는 라디오를 달 수 있다"},
+	"lure": {"name": "라디오 미끼", "icon": "radio_lure", "info": "울타리 한 칸에 달면 소리를 듣고 감염체 셋 중 둘이 그 칸으로 몰린다. 거기에 함정과 경비를 모으자"},
 }
 const PLAN_LUCK := {"store": 0.35, "mall": 0.5, "hardware": 0.6, "gas": 0.5, "junk": 0.8}
 ## Set up at one piece of the fence.
@@ -92,7 +94,7 @@ const TRADER_AT := Vector2(500, 638)
 const WORTH := {"food": 2.0, "water": 2.0, "wood": 1.0, "scrap": 1.5, "cloth": 2.0, "rope": 2.0, "fuel": 3.0, "parts": 4.0}
 ## What someone in need gives in return, besides what the place itself has.
 const THANKS: Array[Dictionary] = [{"food": 5, "water": 4}, {"parts": 3, "scrap": 3}, {"cloth": 4, "rope": 2}, {"scrap": 7, "wood": 4}, {"fuel": 3, "food": 3}]
-const NO_WEAPON := "망치로는 싸울 수 없다. 작업대에서 무기를 만들어 기술자에게 쥐여 주자."
+const NO_WEAPON := "망치로는 싸울 수 없다. 작업대에서 무기를 만들자. 만들면 X로 바꿔 든다."
 const NEAR := 62.0                       # how close the hero must stand to work on something
 const GATE_OUT := Vector2(420, 640)
 const NAMES := {"food": "식량", "water": "물", "wood": "목재", "scrap": "고철", "cloth": "천", "rope": "끈", "fuel": "연료", "parts": "부품", "bolts": "볼트", "fire": "화염병",
@@ -2067,10 +2069,10 @@ func _work(delta: float) -> void:
 				"crossbow":
 					rack["crossbow"] = int(rack["crossbow"]) + 1
 					stock["bolts"] = int(stock["bolts"]) + BOLTS
-					_say("석궁 완성. 사람을 눌러 쥐여 주세요.")
+					_say("석궁 완성! " + _new_weapon("crossbow"), 7.0)
 				_:
 					rack[CRAFT[i]["id"]] = int(rack[CRAFT[i]["id"]]) + 1
-					_say("%s 완성. 사람을 눌러 쥐여 주세요." % CRAFT[i]["name"])
+					_say("%s 완성! %s" % [CRAFT[i]["name"], _new_weapon(CRAFT[i]["id"])], 7.0)
 
 
 # ------------------------------------------------------------------ the crew
@@ -2126,6 +2128,32 @@ func _fight() -> bool:
 
 
 ## X: the hammer to work, the weapon to fight.
+## The first weapon made goes to the hero's belt; later ones wait on the rack.
+func _new_weapon(w: String) -> String:
+	if gear == "":
+		rack[w] = int(rack[w]) - 1
+		gear = w
+		return "X로 바꿔 든다."
+	return "V로 바꿔 들거나, 동료를 눌러 쥐여 준다."
+
+
+## V: the next weapon from the rack.
+func next_weapon() -> void:
+	var all := rack.keys()
+	var from := all.find(gear)
+	for k in all.size():
+		var w: String = all[(from + 1 + k) % all.size()]
+		if int(rack[w]) > 0 and w != gear:
+			give(hero, w)
+			_target = null
+			_say("%s 들었다. 다음 무기: V, 망치: X" % _j(WEAPONS[w]["name"], "을", "를"), 4.0)
+			return
+	if gear != "" and hero.weapon == "hammer":
+		swap_hands()
+	else:
+		_say("바꿔 들 무기가 없다. 작업대에서 더 만들 수 있다." if gear != "" else NO_WEAPON, 4.0)
+
+
 func swap_hands() -> void:
 	if gear == "":
 		_say(NO_WEAPON, 5.0)
@@ -3279,6 +3307,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				_quick(true)
 			KEY_B:
 				_build_list()
+			KEY_V:
+				next_weapon()
 			KEY_C:
 				all_out()
 			KEY_X:
@@ -3625,6 +3655,16 @@ func _refresh_menu() -> void:
 		return
 	if kind == "person":
 		_picked["rect"] = people[i].body_rect()
+	# walked away from it: close. Not while still on the way there.
+	var there := kind != "build" and kind != "person" and at_hand(kind, i)
+	if not _picked.has("from") or (there and not _picked.has("been")):
+		_picked["from"] = hero.position
+		if there:
+			_picked["been"] = true
+	var coming: bool = kind != "build" and kind != "person" and not _picked.has("been") and hero.moving() and hero.path[-1].distance_to(_place(kind, i)) < 80.0
+	if not there and not coming and hero.position.distance_to(_picked["from"]) > 90.0:
+		_close_menu()
+		return
 	var key := "%s %d %s %s %s %d" % [kind, i, stock, rack, towers, tasks.size()]
 	if kind == "slot":
 		key += " %d %s %s %s" % [_planned(i), slots[i].hp >= slots[i].max_hp(), slots[i].trap, slots[i].lure]
@@ -3673,6 +3713,8 @@ func _draw_menu(kind: String, i: int) -> void:
 			for id: String in TRAPS:
 				if _can_set(i, id):
 					_order_button(v, String(TRAPS[id]["name"]), TRAPS[id]["cost"], "trap", i, id)
+					if id == "lure":
+						v.add_child(_label("감염체 셋 중 둘이 이 칸으로 몰려온다", 11, Color(0.66, 0.63, 0.57)))
 			_post_buttons(v, i, "여기 경비")
 		"tower":
 			v.add_child(_label("망루" if towers[i] else "망루 자리", 14, Color(0.98, 0.88, 0.62)))
@@ -3779,7 +3821,7 @@ func _draw_menu(kind: String, i: int) -> void:
 						a.armor = true))
 				for w: String in rack:
 					if int(rack[w]) > 0:
-						v.add_child(_button("%s 쥐여 주기 (%d개)" % [WEAPONS[w]["name"], int(rack[w])], give.bind(a, w)))
+						v.add_child(_button(("%s 들기 (%d개, V)" if a == hero else "%s 쥐여 주기 (%d개)") % [WEAPONS[w]["name"], int(rack[w])], give.bind(a, w)))
 		"car":
 			v.add_child(_label("트럭 %d/4 · %s" % [car_stage, _car_state()], 14, Color(0.98, 0.88, 0.62)))
 			if _has_task("car", 0):
@@ -3808,7 +3850,9 @@ func _order_button(v: VBoxContainer, text: String, cost: Dictionary, kind: Strin
 	var parts := PackedStringArray()
 	for k: String in cost:
 		parts.append("%s %d" % [NAMES[k], int(cost[k])])
-	var b := _button("%s (%s)" % [text, ", ".join(parts)], func() -> void: order(kind, i, id))
+	var b := _button("%s (%s)" % [text, ", ".join(parts)], func() -> void:
+		if order(kind, i, id):
+			_close_menu())
 	b.disabled = not can_pay(cost) or tasks.size() >= 8 or not at_hand(kind, i)
 	v.add_child(b)
 
@@ -3955,7 +3999,7 @@ func _play_bot(delta: float) -> void:
 		if (count("bed") < 2 and can_pay(YardFacility.KINDS["bed"]["cost"]) and put("bed", Vector2(16 + count("bed") * 118, 330))) or (not plans.is_empty() and _want("fac", 1)):
 			return
 		for k in range(4 if car_stage in [1, 3, 4] or int(stock["scrap"]) > 7 else CRAFT.size(), CRAFT.size()):
-			var skip: bool = (CRAFT[k]["id"] == "crossbow" and (_bow() != null or int(rack["crossbow"]) > 0)) or (CRAFT[k]["id"] == "armor" and armors > 0) or _has_task("make", k)
+			var skip: bool = CRAFT[k]["id"] in ["bat", "hatchet"] or (CRAFT[k]["id"] == "crossbow" and (_bow() != null or int(rack["crossbow"]) > 0)) or (CRAFT[k]["id"] == "armor" and armors > 0) or _has_task("make", k)
 			if not skip and _want("make", k):
 				return
 		if int(stock["wood"]) > 8 and (_bot_put("garden", Vector2(80, 454)) or _bot_put("shelf", Vector2(16, 188))):
