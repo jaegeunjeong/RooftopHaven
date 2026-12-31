@@ -2299,6 +2299,8 @@ func _crew(delta: float) -> void:
 			_say("%s 자리에서 일어났다." % _j(a.title, "이", "가"), 5.0)
 		if a.care != "rest" and not a.down:
 			a.bed = null
+		if a == hero and a.prey != null and not foes.has(a.prey):
+			a.prey = null
 		if a.down or a.trip or (a == hero and (not a.guard or not _job_here().is_empty())):
 			continue
 		if a != hero:
@@ -3449,19 +3451,25 @@ func _click(p: Vector2) -> void:
 		send_at(people[int(_picked["i"])], foes[int(t["i"])])
 		_close_menu()
 		return
+	if t["kind"] == "foe" and hero.guard:        # stays at the post, but takes this one first
+		_close_menu()
+		hero.prey = foes[int(t["i"])]
+		return
 	if t["kind"] == "foe":
 		_close_menu()
 		if _draw_weapon():
 			_lead_to(hero.position)
 			_target = foes[int(t["i"])]
 		return
-	if t["kind"] == "fac" and facs[int(t["i"])].kind == "bed" and facs[int(t["i"])].ready_now():
+	if hero.guard:                               # looking at something does not call the hero off the post
+		pass
+	elif t["kind"] == "fac" and facs[int(t["i"])].kind == "bed" and facs[int(t["i"])].ready_now():
 		var bed := facs[int(t["i"])]                 # a bed is for lying down, now
 		lie_down(bed)
 		if bed.fixed and bed.hp >= float(bed.data()["hp"]):
 			_close_menu()
 			return
-	elif t["kind"] != "person" and not at_hand(t["kind"], int(t["i"])):      # work is done up close: go there
+	elif t["kind"] != "person" and not (t["kind"] == "tower" and towers[int(t["i"])]) and not at_hand(t["kind"], int(t["i"])):      # work is done up close: go there
 		_lead_to(_place(t["kind"], int(t["i"])))
 	_picked = t
 	_menu_key = ""
@@ -3747,7 +3755,7 @@ func _draw_menu(kind: String, i: int) -> void:
 		"tower":
 			v.add_child(_label("망루" if towers[i] else "망루 자리", 14, Color(0.98, 0.88, 0.62)))
 			if towers[i]:
-				v.add_child(_label("석궁이면 볼트를 쏘고, 아니면 돌을 던진다.", 12))
+				v.add_child(_label("위에 있으면 맞지 않는다.\n석궁은 볼트를, 다른 무기는 돌을 던진다.", 12))
 				_post_buttons(v, 100 + i, "올라가기")
 			elif _has_task("tower", i):
 				v.add_child(_label("짓기로 했다", 13))
@@ -3867,10 +3875,14 @@ func _draw_menu(kind: String, i: int) -> void:
 				v.add_child(_label(no if no != "" else "시동 소리에 감염체가 세 번 몰려온다.\n울타리와 무기를 준비하고 누르자.", 12, Color(1.0, 0.72, 0.45)))
 			if car_hp < 99.0 and not _has_task("dent", 0):
 				_order_button(v, "찌그러진 곳 펴기", CAR_FIX, "dent", 0)
-	if kind != "person" and kind != "build" and not at_hand(kind, i):
-		var far := _label("가는 중… 가까이 가야 일할 수 있다", 12, Color(1.0, 0.72, 0.45))
+	if kind != "person" and kind != "build" and not (kind == "tower" and towers[i]) and not at_hand(kind, i):
+		var far := _label("기술자는 경비 중이다" if hero.guard else "가는 중… 가까이 가야 일할 수 있다", 12, Color(1.0, 0.72, 0.45))
 		v.add_child(far)
 		v.move_child(far, 1)
+		if hero.guard:
+			var come := _button("기술자가 가서 일하기 (경비 그만둠)", func() -> void: _lead_to(_place(kind, i)), 12)
+			v.add_child(come)
+			v.move_child(come, 2)
 	_menu.reset_size()
 
 
