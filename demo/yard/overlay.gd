@@ -74,6 +74,13 @@ func _draw() -> void:
 		draw_set_transform(go, 0.0, Vector2(1.0, 0.5))
 		draw_arc(Vector2.ZERO, 9.0 + k * 3.0, 0.0, TAU, 20, Color(1.0, 0.9, 0.6, 0.85), 2.0)
 		draw_set_transform(Vector2.ZERO)
+	var spot := yard.guide.spot()
+	if spot.x >= 0.0:                        # the next thing to do
+		var up := spot + Vector2(0, -6.0 - 5.0 * absf(sin(Time.get_ticks_msec() * 0.004)))
+		draw_colored_polygon(PackedVector2Array([up + Vector2(-9, -12), up + Vector2(9, -12), up + Vector2(0, 3)]), Color(0.06, 0.05, 0.05, 0.9))
+		draw_colored_polygon(PackedVector2Array([up + Vector2(-6, -10), up + Vector2(6, -10), up]), Color(1.0, 0.82, 0.4))
+	if yard.guide.line != "":
+		_speech(yard.hero.position + Vector2(0, -98 - yard.hero.lift - (36 if yard.beat() >= 0.0 else (18 if yard.hint() != "" else 0))), yard.guide.line, minf(1.0, yard.guide.left * 3.0))
 	for e in yard.foes:
 		if e.hp < e.max_hp:
 			_bar(e.position + Vector2(0, -90), 24.0, e.hp / e.max_hp, Color(0.8, 0.3, 0.24))
@@ -181,3 +188,20 @@ func _outline(tex: Texture2D, part: Rect2i) -> Texture2D:
 			out[at * 4 + 3] = 255 if mark[at] == 2 else 90
 	_lines[key] = ImageTexture.create_from_image(Image.create_from_data(w, h, false, Image.FORMAT_RGBA8, out))
 	return _lines[key]
+
+
+## The hero thinking aloud: a dark card with a tail, over the head.
+func _speech(tip: Vector2, words: String, fade: float) -> void:
+	var font := ThemeDB.fallback_font
+	var rows := words.split("\n")
+	var wide := 0.0
+	for w in rows:
+		wide = maxf(wide, font.get_string_size(w, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x)
+	var size := Vector2(wide + 20.0, rows.size() * 17.0 + 11.0)
+	var at := Vector2(clampf(tip.x - size.x / 2.0, 6.0, 954.0 - size.x), tip.y - size.y - 9.0).round()
+	draw_rect(Rect2(at - Vector2(1, 1), size + Vector2(2, 2)), Color(0.58, 0.45, 0.27, fade))
+	draw_colored_polygon(PackedVector2Array([tip + Vector2(-7, -9), tip + Vector2(7, -9), tip]), Color(0.58, 0.45, 0.27, fade))
+	draw_rect(Rect2(at, size), Color(0.085, 0.078, 0.072, 0.95 * fade))
+	draw_colored_polygon(PackedVector2Array([tip + Vector2(-5, -10), tip + Vector2(5, -10), tip + Vector2(0, -2)]), Color(0.085, 0.078, 0.072, fade))
+	for k in rows.size():
+		draw_string(font, at + Vector2(10, 18 + k * 17), rows[k], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.97, 0.92, 0.80, fade))

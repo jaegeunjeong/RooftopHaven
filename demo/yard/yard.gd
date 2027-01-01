@@ -163,7 +163,7 @@ const SOLID: Array[Rect2] = [
 	Rect2(0, 0, 722, 168), Rect2(0, 168, 14, 216), Rect2(702, 0, 32, 384),                 # garage walls
 	Rect2(0, 340, 272, 44), Rect2(434, 340, 288, 44),                                    # front wall
 	Rect2(734, 0, 226, 278), Rect2(950, 278, 10, 420), Rect2(0, 384, 10, 316),               # truck, outer walls
-	Rect2(0, 592, 960, 108),                                                             # fence and road
+	Rect2(0, 592, 960, 268),                                                             # fence and road
 ]
 const DAY := Color(1.0, 0.97, 0.90)
 const EVENING := Color(0.86, 0.62, 0.48)
@@ -282,6 +282,7 @@ var cans := false
 const SHOUT := 300.0                     # how far the hero's voice wakes a sleeper
 var aiming := false
 var mouse := Vector2.ZERO
+var guide := YardGuide.new()
 var bubbles: Array[Dictionary] = []
 var _quake := 0.0
 var throws: Array[Dictionary] = []
@@ -326,6 +327,7 @@ var _trader_man: YardActor
 var _last_trader := -9
 var _go_trade := false
 var _steer := false                      # the mouse button is held on the ground
+var _steer_rest := false
 var _goal_at := Vector2(-1, -1)          # where the hero was sent, for the mark on the ground
 var _pointer := Vector2(480, 270)       # the mouse on the screen
 var _dragging := false
@@ -445,12 +447,12 @@ func _ready() -> void:
 	screens.layer = 8
 	screens.yard = self
 	_build_ui()
+	add_child(guide)
+	guide.setup(self, _ui)
 	_say("바닥을 누르면 걸어간다. 울타리나 작업대는 가까이 가야 일할 수 있다.", 9.0)
 	screens.morning.call_deferred("첫째 날 아침", ["버려진 정비소에 고장 난 트럭이 한 대 있다. 고치면 이 도시를 떠날 수 있다.",
 			"여기까지 살아서 온 사람은 나와 %s, 둘뿐이다. 이 도시에서 다른 사람을 만나기는 쉽지 않다." % people[1].title,
-			"낮에는 동료를 보내 재료를 구하고, 나는 만들고 짓는다. 해가 지면 울타리를 지킨다.",
-			"작업대와 화로는 부서져 있고 잘 침대도 없다. 침대, 빗물통, 텃밭은 짓기(B)로 놓는다. 트럭을 네 단계 고치면 떠난다. 오래 머물수록 습격이 세진다.",
-			"손에 든 망치로는 싸울 수 없다. 작업대를 고치면 무기를 만들 수 있다."] as Array[String], "시작하기")
+			"낮에는 동료를 보내 재료를 구하고, 나는 만들고 짓는다. 해가 지면 울타리를 지킨다. 오래 머물수록 놈들이 더 많이 몰려온다."] as Array[String], "시작하기")
 
 
 func is_night() -> bool:
@@ -1673,31 +1675,34 @@ func _block(more: Rect2 = Rect2()) -> void:
 		solid.append(x.feet())
 	if more.size.x > 0.0:
 		solid.append(more)
-	for x in 96:
-		for y in 86:
-			var c := Vector2(x + 0.5, y + 0.5) * CELL
-			for q: Rect2 in solid:
-				if q.has_point(c):
-					_grid.set_point_solid(Vector2i(x, y))
-					break
+	for q: Rect2 in solid:                           # every cell whose middle lies in it
+		var a := Vector2i((q.position / CELL - Vector2(0.5, 0.5)).ceil())
+		var b := Vector2i((q.end / CELL - Vector2(0.5, 0.5)).ceil())
+		_grid.fill_solid_region(Rect2i(a, b - a).intersection(_grid.region))
 
 
 func _free(p: Vector2) -> bool:
-	var c := Vector2i(p / CELL).clamp(Vector2i.ZERO, Vector2i(95, 69))
+	var c := Vector2i(p / CELL).clamp(Vector2i.ZERO, Vector2i(95, 85))
 	return not _grid.is_point_solid(c)
 
 
 ## The nearest ground one can stand on.
 func _open_cell(p: Vector2) -> Vector2i:
+	var mid := Vector2i(p / CELL).clamp(Vector2i.ZERO, Vector2i(95, 85))
+	if not _grid.is_point_solid(mid):
+		return mid
 	var best := Vector2i(35, 45)
 	var near := 1e9
-	for x in 96:
-		for y in 86:
-			if not _grid.is_point_solid(Vector2i(x, y)):
-				var d := (Vector2(x + 0.5, y + 0.5) * CELL).distance_squared_to(p)
-				if d < near:
-					near = d
-					best = Vector2i(x, y)
+	for ring in range(1, 96):                # outward, until nothing nearer can come
+		if near < 1e9 and (ring - 1) * CELL > sqrt(near):
+			break
+		for k in range(-ring, ring + 1):
+			for c: Vector2i in [mid + Vector2i(k, -ring), mid + Vector2i(k, ring), mid + Vector2i(-ring, k), mid + Vector2i(ring, k)]:
+				if _grid.region.has_point(c) and not _grid.is_point_solid(c):
+					var d := ((Vector2(c) + Vector2(0.5, 0.5)) * CELL).distance_squared_to(p)
+					if d < near:
+						near = d
+						best = c
 	return best
 
 
@@ -1713,7 +1718,10 @@ func _clear(a: Vector2, b: Vector2) -> bool:
 func _route(from: Vector2, to: Vector2) -> Array[Vector2]:
 	var pts: Array[Vector2] = [from]
 	if not (_free(from) and _free(to) and _clear(from, to)):
-		pts.append_array(_grid.get_point_path(_open_cell(from), _open_cell(to)))
+		var goal := _open_cell(to)
+		pts.append_array(_grid.get_point_path(_open_cell(from), goal, true))
+		if pts.size() > 1 and Vector2i(pts[-1] / CELL) != goal:      # cut off: as near as the ground allows
+			to = pts[-1]
 	pts.append(to)
 	var out: Array[Vector2] = []
 	var k := 0
@@ -1732,7 +1740,13 @@ func _route(from: Vector2, to: Vector2) -> Array[Vector2]:
 func _lead_to(p: Vector2) -> void:
 	if hero.down or ended:
 		return
-	var at := p if _free(p) else (Vector2(_open_cell(p)) + Vector2(0.5, 0.5)) * CELL
+	var at := p
+	if not _free(p):                             # slide along a wall instead of hopping from cell to cell
+		at = (Vector2(_open_cell(p)) + Vector2(0.5, 0.5)) * CELL
+		if _free(Vector2(p.x, at.y)):
+			at.x = p.x
+		elif _free(Vector2(at.x, p.y)):
+			at.y = p.y
 	if hero.guard:
 		_leave_post(hero)
 		hero.guard = false
@@ -1988,9 +2002,9 @@ func _task_name(t: Dictionary) -> String:
 
 func _work(delta: float) -> void:
 	hero.hammer = ""
-	hero.running = not foes.is_empty()          # in a raid there is no time to stroll
-	if hero.moving() and _goal_at.x >= 0.0 and hero.position.distance_to(_goal_at) > 90.0:
-		hero.running = true
+	# far away: run, and keep running until nearly there, so the pace does not change back and forth
+	var on_foot := hero.position.distance_to(_goal_at) if hero.moving() and _goal_at.x >= 0.0 else 0.0
+	hero.running = not foes.is_empty() or on_foot > (30.0 if hero.running else 90.0)      # no strolling in a raid
 	hero.speed = 132.0 if hero.running else 92.0
 	if hero.down:
 		return
@@ -2153,6 +2167,7 @@ func _work(delta: float) -> void:
 			_say("더미에서 %s 얻었다." % _j(", ".join(words), "을", "를"), 5.0)
 			heaps[i] = null
 			h.queue_free()
+			guide.did("heap")
 	if fine:
 		_fine_work(t)
 
@@ -3187,6 +3202,10 @@ func _process(delta: float) -> void:
 		_dents.texture = load(ART + "car/" + dents + ".png") if dents != "" else null
 	_light()
 	_refresh_ui(delta)
+	guide.tick(delta)
+	var lit := guide.button()
+	for b: Button in [_trip_button, _build_button]:
+		b.modulate = Color(1, 1, 1).lerp(Color(1.55, 1.35, 0.85), 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.005)) if b == lit else Color.WHITE
 
 
 func _wear_trap(s: Slot, id: String) -> void:
@@ -3379,7 +3398,13 @@ func _keep_leading() -> void:
 		_steer = false
 	if _steer:
 		var at := _world_at(_pointer)
-		if at.distance_to(_goal_at) > 14.0:
+		var far := at.distance_to(hero.position)
+		if far < 14.0:                           # under the mouse: wait until it is well away again
+			_steer_rest = true
+			hero.path.clear()
+		elif far > 36.0:
+			_steer_rest = false
+		if not _steer_rest and (at.distance_to(_goal_at) > 2.0 or not hero.moving()):
 			_lead_to(at)
 
 
@@ -3546,6 +3571,8 @@ func _unhandled_input(event: InputEvent) -> void:
 					_close_menu()
 				else:
 					_build_list()
+			KEY_H:
+				guide.toggle()
 			KEY_V:
 				next_weapon()
 			KEY_C:
@@ -3674,6 +3701,7 @@ func _click(p: Vector2) -> void:
 		_close_menu()
 		if not ended and not screens.open:
 			_steer = true
+			_steer_rest = false
 			_lead_to(p)
 		return
 	if t["kind"] == "trader":

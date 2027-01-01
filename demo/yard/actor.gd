@@ -55,6 +55,7 @@ var _held: Sprite2D
 var _fist: Sprite2D           # the fingers, drawn again over the grip
 var _spark := Sprite2D.new()
 var _anim := randf() * 2.0
+var _sideways := false
 var _dir := Vector2.DOWN
 var _act := ""               # a one-off action being played
 var _act_t := 0.0
@@ -165,7 +166,9 @@ func _show() -> void:
 		a = "down" if _sheets.has("down") else "idle_front"
 		f = 0
 	elif moving():
-		if absf(_dir.x) > absf(_dir.y):
+		var lean := 0.72 if _sideways else 1.38      # near the diagonal, stay as they are: no flicker
+		_sideways = absf(_dir.x) > absf(_dir.y) * lean
+		if _sideways:
 			a = "walk_right"
 			flip = _dir.x < 0.0
 		else:
