@@ -267,6 +267,8 @@ func city(pick: String = "") -> void:
 		busy = busy or t["place"] == _pick
 	if yard.open_places.has(_pick) and not busy:         # the way they would take
 		_way(left, WAYS[_pick], 0.0, Color(0.36, 0.20, 0.12, 0.75))
+	for t in yard.trips:                     # teams out there: the roads under the buildings, the faces over
+		_team_on_map(left, t, false)
 	for id: String in Yard.PLACES:
 		var pl: Dictionary = Yard.PLACES[id]
 		var known := yard.open_places.has(id)
@@ -278,9 +280,8 @@ func city(pick: String = "") -> void:
 			var bob := mark.create_tween().set_loops()       # it bobs so the eye finds it
 			bob.tween_property(mark, "position:y", at.y - 4.0, 0.45).set_trans(Tween.TRANS_SINE)
 			bob.tween_property(mark, "position:y", at.y, 0.45).set_trans(Tween.TRANS_SINE)
-	for faces: bool in [false, true]:        # teams already out there: first the roads, then the people
-		for t in yard.trips:
-			_team_on_map(left, t, faces)
+	for t in yard.trips:
+		_team_on_map(left, t, true)
 	var pl: Dictionary = Yard.PLACES[_pick]
 	var v := _box(Vector2(660, 34), Vector2(290, 0))
 	if not yard.open_places.has(_pick):          # nobody knows the way yet

@@ -2689,16 +2689,34 @@ func _might(a: YardActor) -> float:
 # ------------------------------------------------------------------ fire bombs
 
 func _aim() -> void:
-	if int(stock["fire"]) > 0:
+	if int(stock["fire"]) <= 0:
+		_say("화염병이 없다. 작업대에서 만들 수 있다.", 4.0)
+	else:
 		aiming = true
 		_close_menu()
 		_go_to(666.0)
-		_say("길바닥을 누르면 던진다. 울타리에 너무 붙이면 울타리도 탄다.", 5.0)
+		_say("감염체나 길바닥을 누르면 던진다.", 5.0)
 
 
-func _throw(at: Vector2) -> void:
+## Where a bomb aimed here will land: at the feet of the infected under the mouse, or on the road.
+## The fence itself counts as the road right before it. INF: nowhere to throw.
+func fire_at(p: Vector2) -> Vector2:
+	var best := Vector2.INF
+	for e in foes:
+		if e.body_rect().grow(4.0).has_point(p) and (best == Vector2.INF or e.position.y > best.y):
+			best = e.position
+	if best == Vector2.INF and p.y >= 540.0:
+		best = Vector2(p.x, maxf(p.y, 640.0))
+	return best
+
+
+func _throw(to: Vector2) -> void:
+	var at := fire_at(to)
+	if at == Vector2.INF:                    # still aiming: try again
+		_say("감염체나 길바닥을 눌러야 던진다. 그만두려면 오른쪽 클릭.", 4.0)
+		return
 	aiming = false
-	if int(stock["fire"]) <= 0 or at.y < 604.0:
+	if int(stock["fire"]) <= 0:
 		return
 	var by := hero
 	var near := 1e9
@@ -2729,7 +2747,7 @@ func _burn(delta: float) -> void:
 		for e in foes.duplicate():
 			if absf(e.position.x - at.x) < 62.0 and absf(e.position.y - at.y) < 34.0:
 				_hurt_foe(e, 11.0 * delta, true)
-		if at.y < 636.0:                       # thrown short: the fence burns too
+		if at.y > 590.0 and at.y < 636.0:      # thrown short: the fence burns too
 			var s := slots[clampi(int(at.x / 120.0), 0, 7)]
 			if s.level >= 0:
 				_hurt_slot(s, 4.0 * delta)
@@ -3541,7 +3559,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_G:
 				set_guard(hero, not hero.guard)
 			KEY_F:
-				if is_night():
+				if is_night() or leaving or not foes.is_empty():
 					_aim()
 			KEY_M:
 				_open_map()
@@ -3817,8 +3835,8 @@ func _refresh_ui(delta: float) -> void:
 			(l.get_parent() as Control).visible = int(stock[k]) > 0 or (k == "bolts" and _bow() != null)
 	_drop_button.visible = not tasks.is_empty() and not _side.folded
 	_throw_button.disabled = int(stock["fire"]) <= 0
-	_throw_button.visible = is_night() or leaving
-	_trip_button.visible = not is_night() and not leaving
+	_throw_button.visible = is_night() or leaving or not foes.is_empty()
+	_trip_button.visible = not _throw_button.visible
 	_skip.text = "아침으로" if is_night() else "저녁으로"
 	_skip.disabled = not foes.is_empty()
 	_skip.visible = foes.is_empty() and not leaving

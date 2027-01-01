@@ -96,8 +96,10 @@ func _draw() -> void:
 		draw_string_outline(font, at, b["text"], HORIZONTAL_ALIGNMENT_LEFT, -1, size, 5, Color(0.05, 0.04, 0.04, fade))
 		draw_string(font, at, b["text"], HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(1.0, 0.45, 0.32, fade) if b["loud"] else Color(1.0, 0.9, 0.7, fade))
 	if yard.aiming:
-		var m := yard.mouse
-		var ok := m.y >= 604.0
+		var m := yard.fire_at(yard.mouse)
+		var ok := m != Vector2.INF
+		if not ok:
+			m = yard.mouse
 		draw_set_transform(m, 0.0, Vector2(1.0, 0.37))      # where the fire will spread
 		draw_circle(Vector2.ZERO, 60.0, Color(1.0, 0.5, 0.15, 0.22) if ok else Color(0.7, 0.3, 0.3, 0.12))
 		draw_arc(Vector2.ZERO, 60.0, 0.0, TAU, 40, Color(1.0, 0.6, 0.2, 0.9) if ok else Color(0.7, 0.3, 0.3, 0.7), 2.5)
