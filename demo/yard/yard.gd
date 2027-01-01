@@ -94,6 +94,7 @@ const FOLK := {
 const CREW_MAX := 4
 const MEET := 0.12                       # a team happens on someone who wants to come along
 const JOIN := 0.2                        # someone helped wants to stay
+const TRADER_FROM := 7                   # the day from which the trader may come by
 const TRADER_AT := Vector2(500, 638)
 const WORTH := {"food": 2.0, "water": 2.0, "wood": 1.0, "scrap": 1.5, "cloth": 2.0, "rope": 2.0, "fuel": 3.0, "parts": 4.0}
 ## What someone in need gives in return, besides what the place itself has.
@@ -915,7 +916,9 @@ func _plan_day() -> void:
 	news = ""
 	trader = {}
 	_plan_calls(false)
-	if day >= 2 and day - _last_trader >= 2 and _rng.randf() < (0.6 if fac("comms") else 0.4):
+	# not in the first week: by then there is something to trade. The first visit is the 7th or 8th day.
+	var due := day >= TRADER_FROM and day - _last_trader >= 2
+	if due and (_rng.randf() < (0.6 if fac("comms") else 0.4) or (_last_trader < 0 and day > TRADER_FROM)):
 		_last_trader = day
 		var at := _rng.randf_range(8.5, 12.5)
 		trader = {"at": at, "until": at + 5.5, "state": "", "deals": _deals(6 if fac("comms") else 3)}
