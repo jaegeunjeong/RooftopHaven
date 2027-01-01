@@ -86,7 +86,19 @@ func _box(at: Vector2, size: Vector2) -> VBoxContainer:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 6)
 	p.add_child(v)
+	p.resized.connect(_fit.bind(p))
 	return v
+
+
+## A long story must not push the button off the screen: the window goes up, and then gives up its picture.
+func _fit(p: Control) -> void:
+	var tall := p.size.y
+	if tall > 524.0 and p.has_meta("spare"):
+		(p.get_meta("spare") as Control).hide()
+		p.remove_meta("spare")
+		p.set_deferred("size", Vector2.ZERO)
+	elif p.position.y + tall > 530.0:
+		p.position.y = maxf(6.0, 530.0 - tall)
 
 
 func _text(v: Container, s: String, size: int = 13, col: Color = Color(0.92, 0.90, 0.85), wide: float = 0.0) -> Label:
@@ -502,7 +514,8 @@ func returned(t: Dictionary, loot: Dictionary, notes: Array[String], plan: Strin
 		names.append(a.title)
 	_text(v, "%s, %s에서 돌아왔다" % [", ".join(names), Yard.PLACES[t["place"]]["name"]], 16, GOLD)
 	var told: String = t.get("pic", "")           # no radio: the story is told here, with its picture
-	_picture(v, load(told if ResourceLoader.exists(told) else PLACES + "place_%s.png" % Yard.PLACES[t["place"]]["icon"]), Rect2(0, 40, 320, 90))
+	var pic := _picture(v, load(told if ResourceLoader.exists(told) else PLACES + "place_%s.png" % Yard.PLACES[t["place"]]["icon"]), Rect2(0, 40, 320, 90))
+	v.get_parent().set_meta("spare", pic)
 	var g := GridContainer.new()
 	g.columns = 4
 	g.add_theme_constant_override("h_separation", 14)
