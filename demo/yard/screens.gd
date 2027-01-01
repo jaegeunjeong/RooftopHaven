@@ -5,6 +5,7 @@ extends CanvasLayer
 
 const PEOPLE := "res://art/characters/"
 const PLACES := "res://art/places/"
+const INK := preload("res://demo/mood/art/Galmuri7.ttf")          # the pixel hand on the map
 const GOLD := Color(0.98, 0.88, 0.62)
 const SOFT := Color(0.72, 0.69, 0.62)
 const RED := Color(1.0, 0.5, 0.4)
@@ -197,12 +198,57 @@ func _team_on_map(left: Vector2, t: Dictionary, faces: bool) -> void:
 			art.draw_rect(box, Color(0.30, 0.25, 0.20))
 			art.draw_texture_rect_region((who[n] as YardActor).portrait(), box, Rect2(34, 6, 28, 28)))
 	_root.add_child(art)
-	var word := yard._label("%s · %s 귀환" % ["가는 중" if k < 0.4 else ("뒤지는 중" if not home else "오는 중"), yard.clock_text(float(t["back"]))], 11, Color(1.0, 0.95, 0.82))
-	word.add_theme_color_override("font_outline_color", Color(0.10, 0.07, 0.05))
-	word.add_theme_constant_override("outline_size", 5)
+	var word := _tag("", "%s · %s 귀환" % ["가는 중" if k < 0.4 else ("뒤지는 중" if not home else "오는 중"), yard.clock_text(float(t["back"]))], false, int(t["left_at"] * 60.0))
+	word.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(word)
-	word.reset_size()
-	word.position = Vector2(clampf(at.x - word.size.x / 2.0, 14.0, 648.0 - word.size.x), art.position.y - 17.0).round()
+	word.position = Vector2(clampf(at.x - word.size.x / 2.0, 14.0, 648.0 - word.size.x), art.position.y - word.size.y - 2.0).round()
+
+
+## A scrap of old paper with ink on it, pinned to the map. The chosen one is ringed in red pencil.
+func _tag(title: String, small: String, chosen: bool, seed_from: int) -> Button:
+	var b := Button.new()
+	b.focus_mode = Control.FOCUS_NONE
+	for st: String in ["normal", "hover", "pressed", "disabled"]:
+		b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
+	var wide := INK.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
+	var more := INK.get_string_size(small, HORIZONTAL_ALIGNMENT_LEFT, -1, 8).x if small != "" else 0.0
+	b.size = Vector2(wide + (more + 5.0 if small != "" else 0.0) + 14.0, 21.0 if title != "" else 14.0).round()
+	if title == "":
+		wide = -5.0
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_from
+	var bite: Array[int] = []                # how far each side is torn in, pixel by pixel
+	for k in 300:
+		bite.append([0, 0, 0, 1, 1, 2][rng.randi() % 6])
+	b.draw.connect(func() -> void:
+		var w := int(b.size.x)
+		var h := int(b.size.y)
+		var hot := b.is_hovered()
+		var paper := Color(0.98, 0.88, 0.68) if chosen or hot else Color(0.92, 0.78, 0.56)
+		var edge := Color(0.37, 0.23, 0.13)
+		for pass_no in 3:                    # shadow, edge, paper
+			var grow := 1 if pass_no < 2 else 0
+			var off := Vector2(1, 2) if pass_no == 0 else Vector2.ZERO
+			var col: Color = [Color(0.10, 0.06, 0.03, 0.45), edge, paper][pass_no]
+			for y in range(-grow, h + grow):
+				var row := clampi(y, 0, h - 1)
+				var from := bite[row / 2] + (1 if row == 0 or row == h - 1 else 0) - grow
+				var to := w - bite[40 + row / 2] - (1 if row == 0 or row == h - 1 else 0) + grow
+				b.draw_rect(Rect2(off + Vector2(from, y), Vector2(to - from, 1)), col)
+		for k in 9:                          # stains and a crease
+			var at := Vector2(4 + bite[100 + k] * 7 + k * w / 9.0, 3 + (k * 5) % (h - 6)).round()
+			b.draw_rect(Rect2(at, Vector2(1 + bite[120 + k], 1)), Color(0.58, 0.42, 0.24, 0.35))
+		b.draw_rect(Rect2(3, h - 3, w - 6, 1), Color(0.62, 0.47, 0.28, 0.5))
+		var ink := Color(0.56, 0.13, 0.08) if chosen else Color(0.24, 0.14, 0.08)
+		b.draw_string(INK, Vector2(7, 16), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, ink)
+		if small != "":
+			b.draw_string(INK, Vector2(12.0 + wide, 15 if title != "" else 11), small, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(0.30, 0.17, 0.09))
+		if chosen:
+			b.draw_rect(Rect2(6, h - 4, w - 12, 1), ink)
+			b.draw_rect(Rect2(9, h - 3, w - 20, 1), ink))
+	b.mouse_entered.connect(b.queue_redraw)
+	b.mouse_exited.connect(b.queue_redraw)
+	return b
 
 
 ## A place on the map: its building standing on the clearing, and a small plate under it. Places
@@ -212,26 +258,20 @@ func _site(id: String, pl: Dictionary, known: bool, left: Vector2) -> Button:
 	var words := "%s · %d시간" % [pl["name"], int(yard.trip_hours(id))] if known else "?"
 	if not ResourceLoader.exists(art):       # no picture yet: the plain plate
 		words = words.replace(" · ", "\n")
-	var b := yard._button(words, func() -> void: city(id), 12 if known else 15)
-	b.toggle_mode = true
-	b.set_pressed_no_signal(id == _pick)
-	if not known:
-		b.add_theme_color_override("font_color", Color(0.80, 0.76, 0.68))
-	_root.add_child(b)
+	var b: Button
 	if not ResourceLoader.exists(art):
+		b = yard._button(words, func() -> void: city(id), 12 if known else 15)
+		b.toggle_mode = true
+		b.set_pressed_no_signal(id == _pick)
+		_root.add_child(b)
 		if known:
 			b.icon = load(PLACES + "marker_%s.png" % pl["icon"])
 		b.reset_size()
 		b.position = (left + (pl["map"] as Vector2) - b.size / 2.0).round()
 		return b
-	for box: String in ["normal", "hover", "pressed", "disabled"]:      # a thin plate, not a whole button
-		var st := b.get_theme_stylebox(box).duplicate()
-		st.content_margin_top = 0.0
-		st.content_margin_bottom = 1.0
-		st.content_margin_left = 5.0
-		st.content_margin_right = 5.0
-		b.add_theme_stylebox_override(box, st)
-	b.reset_size()
+	b = _tag(String(pl["name"]) if known else "?", "%d시간" % int(yard.trip_hours(id)) if known else "", id == _pick, hash(id))
+	b.pressed.connect(func() -> void: city(id))
+	_root.add_child(b)
 	var tex: Texture2D = load(art)
 	var pic := TextureButton.new()
 	pic.texture_normal = tex
