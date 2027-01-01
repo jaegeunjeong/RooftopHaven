@@ -357,7 +357,7 @@ func city(pick: String = "") -> void:
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.text = ("■ " if _team.has(a) else "□ ") + b.text
 		v.add_child(b)
-	var back := yard.hour + yard.trip_hours(_pick)
+	var back := yard.hour + yard.trip_hours(_pick, _team)
 	var late := back > Yard.DUSK
 	_text(v, "돌아오는 때: %s쯤%s" % [yard.clock_text(back), " (해가 진 뒤!)" if late else ""], 12, RED if late else SOFT)
 	_text(v, "통신탑이 있어 도중에 무전을 할 수 있다." if yard.fac("comms") else "통신탑이 없어 떠나면 연락이 안 된다. 원정대가 알아서 판단한다.", 11, SOFT, 272)
@@ -379,27 +379,48 @@ func city(pick: String = "") -> void:
 
 func radio(t: Dictionary, ev: Dictionary) -> void:
 	_start()
-	var a: YardActor = t["who"][0]
+	var a := yard.speaker(t, ev)
 	var pl: Dictionary = Yard.PLACES[t["place"]]
 	var v := _box(Vector2(310, 58), Vector2(340, 0))
 	_text(v, "무전 · %s의 %s" % [pl["name"], a.title], 15, GOLD)
-	_picture(v, load(PLACES + "place_%s.png" % pl["icon"]))
+	_event_picture(v, YardEvents.picture(ev), t["place"])
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
 	v.add_child(row)
 	_picture(row, a.portrait(), Rect2(28, 5, 40, 36), 2.0)
 	_text(row, "“%s”" % ev["text"], 14, Color(0.95, 0.93, 0.88), 232)
-	for k in 2:
-		v.add_child(yard._button(String(ev["pick"][k]), _answer.bind(t, ev, k), 14))
-	_by_itself(func() -> void: _answer(t, ev, 0 if ev["id"] == "meet" else yard.bot_choice()), 3.5)
+	for p: Dictionary in yard.picks_for(t, ev):
+		var b := yard._button(_pick_text(p), _answer.bind(t, ev, p), 14)
+		b.disabled = not yard.can_pay(p.get("cost", {}))
+		if p.has("who") or p.has("has"):           # only because of who went, or what was found before
+			b.add_theme_color_override("font_color", GOLD)
+			b.add_theme_color_override("font_hover_color", GOLD)
+		v.add_child(b)
+	_by_itself(func() -> void: _answer(t, ev, yard.bot_choice(t, ev)), 3.5)
 
 
-func _answer(t: Dictionary, ev: Dictionary, k: int) -> void:
-	var said := yard.answer(t, ev, k)
+## "서연: 숨소리를 듣고 안다 (천 1)"
+func _pick_text(p: Dictionary) -> String:
+	var pay := PackedStringArray()
+	for id: String in p.get("cost", {}):
+		pay.append("%s %d" % [Yard.NAMES[id], int(p["cost"][id])])
+	return ("%s: " % Yard.FOLK[p["who"]]["title"] if p.has("who") else "") + String(p["b"]) + (" (%s)" % ", ".join(pay) if not pay.is_empty() else "")
+
+
+## The picture of an event; until there is one, the place.
+func _event_picture(v: Node, path: String, place: String) -> void:
+	_picture(v, load(path if ResourceLoader.exists(path) else PLACES + "place_%s.png" % Yard.PLACES[place]["icon"]))
+
+
+func _answer(t: Dictionary, ev: Dictionary, p: Dictionary) -> void:
+	var said := yard.answer(t, ev, p)
 	_start()
-	var v := _box(Vector2(310, 190), Vector2(340, 0))
-	_text(v, "무전 · " + (t["who"][0] as YardActor).title, 15, GOLD)
+	var v := _box(Vector2(310, 120), Vector2(340, 0))
+	_text(v, "무전 · " + yard.speaker(t, ev, p).title, 15, GOLD)
+	_event_picture(v, YardEvents.picture(ev), t["place"])
 	_text(v, "“%s”" % said, 14, Color(0.95, 0.93, 0.88), 320)
+	if t["facts"] != "":
+		_text(v, t["facts"], 12, GOLD, 320)
 	v.add_child(yard._button("알겠다", close, 14))
 	_by_itself(close, 2.0)
 
@@ -480,7 +501,8 @@ func returned(t: Dictionary, loot: Dictionary, notes: Array[String], plan: Strin
 	for a: YardActor in t["who"]:
 		names.append(a.title)
 	_text(v, "%s, %s에서 돌아왔다" % [", ".join(names), Yard.PLACES[t["place"]]["name"]], 16, GOLD)
-	_picture(v, load(PLACES + "place_%s.png" % Yard.PLACES[t["place"]]["icon"]), Rect2(0, 40, 320, 90))
+	var told: String = t.get("pic", "")           # no radio: the story is told here, with its picture
+	_picture(v, load(told if ResourceLoader.exists(told) else PLACES + "place_%s.png" % Yard.PLACES[t["place"]]["icon"]), Rect2(0, 40, 320, 90))
 	var g := GridContainer.new()
 	g.columns = 4
 	g.add_theme_constant_override("h_separation", 14)

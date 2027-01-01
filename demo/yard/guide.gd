@@ -201,7 +201,7 @@ func _moments() -> Array[String]:
 		return out
 	if yard.car_stage >= Yard.CAR.size():
 		out.append("ready")
-	if yard.car_stage == 0 and int(yard.stock["tire"]) > 0:
+	if yard.car_stage == 0 and int(yard.stock["tire"]) > 1:
 		out.append("wheel")
 	if yard.car_stage <= 1 and int(yard.stock["battery"]) > 0:
 		out.append("battery")
