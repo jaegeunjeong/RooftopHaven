@@ -6,6 +6,7 @@ extends CanvasLayer
 const PEOPLE := "res://art/characters/"
 const PLACES := "res://art/places/"
 const INK := preload("res://demo/mood/art/Galmuri7.ttf")          # the pixel hand on the map
+const INK_BIG := preload("res://demo/mood/art/Galmuri9.ttf")
 const GOLD := Color(0.98, 0.88, 0.62)
 const SOFT := Color(0.72, 0.69, 0.62)
 const RED := Color(1.0, 0.5, 0.4)
@@ -183,20 +184,20 @@ func _team_on_map(left: Vector2, t: Dictionary, faces: bool) -> void:
 	var who: Array = t["who"]
 	var at := (left + _along(way, part)).round()
 	if k >= 0.4 and not home:                # there: above the place, not over its name
-		at = left + (Yard.PLACES[t["place"]]["map"] as Vector2) + Vector2(0, -20)
-	var wide := who.size() * 30.0 + 2.0
+		at = left + (Yard.PLACES[t["place"]]["map"] as Vector2) + Vector2(0, -26)
+	var wide := who.size() * 25.0 + 3.0
 	var art := Control.new()
 	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	art.position = Vector2(clampf(at.x - wide / 2.0, 14.0, 648.0 - wide), at.y - 42.0).round()
+	art.position = Vector2(clampf(at.x - wide / 2.0, 14.0, 648.0 - wide), at.y - 36.0).round()
 	var tip := at - art.position
 	art.draw.connect(func() -> void:
-		art.draw_colored_polygon(PackedVector2Array([tip + Vector2(-6, -11), tip + Vector2(6, -11), tip]), Color(0.10, 0.08, 0.07))
-		art.draw_rect(Rect2(-1, -1, wide + 2, 34), Color(0.10, 0.08, 0.07))
-		art.draw_rect(Rect2(0, 0, wide, 32), GOLD, false, 1.0)
+		art.draw_colored_polygon(PackedVector2Array([tip + Vector2(-5, -9), tip + Vector2(5, -9), tip]), Color(0.10, 0.08, 0.07))
+		art.draw_rect(Rect2(-1, -1, wide + 2, 29), Color(0.10, 0.08, 0.07))
+		art.draw_rect(Rect2(0, 0, wide, 27), GOLD, false, 1.0)
 		for n in who.size():
-			var box := Rect2(2 + n * 30, 2, 28, 28)
+			var box := Rect2(2 + n * 25, 2, 23, 23)
 			art.draw_rect(box, Color(0.30, 0.25, 0.20))
-			art.draw_texture_rect_region((who[n] as YardActor).portrait(), box, Rect2(34, 6, 28, 28)))
+			art.draw_texture_rect_region((who[n] as YardActor).portrait(), box, Rect2(36, 7, 23, 23)))
 	_root.add_child(art)
 	var word := _tag("", "%s · %s 귀환" % ["가는 중" if k < 0.4 else ("뒤지는 중" if not home else "오는 중"), yard.clock_text(float(t["back"]))], false, int(t["left_at"] * 60.0))
 	word.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -210,11 +211,11 @@ func _tag(title: String, small: String, chosen: bool, seed_from: int) -> Button:
 	b.focus_mode = Control.FOCUS_NONE
 	for st: String in ["normal", "hover", "pressed", "disabled"]:
 		b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
-	var wide := INK.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
+	var wide := INK_BIG.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
 	var more := INK.get_string_size(small, HORIZONTAL_ALIGNMENT_LEFT, -1, 8).x if small != "" else 0.0
-	b.size = Vector2(wide + (more + 5.0 if small != "" else 0.0) + 14.0, 21.0 if title != "" else 14.0).round()
+	b.size = Vector2(wide + (more + 4.0 if small != "" else 0.0) + 12.0, 15.0 if title != "" else 13.0).round()
 	if title == "":
-		wide = -5.0
+		wide = -4.0
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_from
 	var bite: Array[int] = []                # how far each side is torn in, pixel by pixel
@@ -238,14 +239,12 @@ func _tag(title: String, small: String, chosen: bool, seed_from: int) -> Button:
 		for k in 9:                          # stains and a crease
 			var at := Vector2(4 + bite[100 + k] * 7 + k * w / 9.0, 3 + (k * 5) % (h - 6)).round()
 			b.draw_rect(Rect2(at, Vector2(1 + bite[120 + k], 1)), Color(0.58, 0.42, 0.24, 0.35))
-		b.draw_rect(Rect2(3, h - 3, w - 6, 1), Color(0.62, 0.47, 0.28, 0.5))
 		var ink := Color(0.56, 0.13, 0.08) if chosen else Color(0.24, 0.14, 0.08)
-		b.draw_string(INK, Vector2(7, 16), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, ink)
+		b.draw_string(INK_BIG, Vector2(6, 11), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, ink)
 		if small != "":
-			b.draw_string(INK, Vector2(12.0 + wide, 15 if title != "" else 11), small, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(0.30, 0.17, 0.09))
+			b.draw_string(INK, Vector2(10.0 + wide, 11 if title != "" else 10), small, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(0.30, 0.17, 0.09))
 		if chosen:
-			b.draw_rect(Rect2(6, h - 4, w - 12, 1), ink)
-			b.draw_rect(Rect2(9, h - 3, w - 20, 1), ink))
+			b.draw_rect(Rect2(5, h - 2, w - 11, 1), ink))
 	b.mouse_entered.connect(b.queue_redraw)
 	b.mouse_exited.connect(b.queue_redraw)
 	return b
@@ -276,8 +275,8 @@ func _site(id: String, pl: Dictionary, known: bool, left: Vector2) -> Button:
 	var pic := TextureButton.new()
 	pic.texture_normal = tex
 	pic.pressed.connect(func() -> void: city(id))
-	var foot := left + (pl["map"] as Vector2) + Vector2(0, 22)
-	pic.position = (foot - Vector2(tex.get_width() / 2.0, tex.get_height() - 4.0)).round()
+	var foot := left + (pl["map"] as Vector2) + Vector2(0, 14)
+	pic.position = (foot - Vector2(tex.get_width() / 2.0, tex.get_height() - 3.0)).round()
 	var calm := Color.WHITE if known else Color(0.24, 0.17, 0.12, 0.88)
 	pic.modulate = calm
 	pic.mouse_entered.connect(func() -> void: pic.modulate = Color(1.18, 1.14, 1.05) if known else Color(0.38, 0.28, 0.2, 0.92))
@@ -315,7 +314,7 @@ func city(pick: String = "") -> void:
 		var b := _site(id, pl, known, left)
 		if id == yard.help or id == yard.news:           # only today
 			var mark := _picture(_root, load(PLACES + ("mark_help.png" if id == yard.help else "mark_goods.png")))
-			var at := Vector2(b.position.x + b.size.x - 16.0, b.position.y - (62.0 if ResourceLoader.exists(PLACES + "site_%s.png" % pl["icon"]) else 24.0)).round()
+			var at := Vector2(b.position.x + b.size.x - 16.0, b.position.y - (48.0 if ResourceLoader.exists(PLACES + "site_%s.png" % pl["icon"]) else 24.0)).round()
 			mark.position = at
 			var bob := mark.create_tween().set_loops()       # it bobs so the eye finds it
 			bob.tween_property(mark, "position:y", at.y - 4.0, 0.45).set_trans(Tween.TRANS_SINE)

@@ -13,7 +13,7 @@ FOLDERS = {
     'car_astra': 'yard/car', 'defense_astra': 'yard/defense', 'inside_astra': 'yard/facility',
     'yard_facility_astra': 'yard/facility', 'weapon_astra': 'yard/weapon', 'icons_astra': 'items',
     'place_astra': 'places', 'seoyeon_astra': 'characters/seoyeon', 'harin_astra': 'characters/harin',
-    'hero_astra_v4': 'characters/hero', 'hero_astra_v5': 'characters/hero', 'broken_astra': 'yard/facility', 'minjun_astra': 'characters/minjun', 'infected_astra': 'characters/infected', 'infected_astra2': 'characters/infected', 'car_astra2': 'yard/car', 'place_astra2': 'places', 'taeo_astra': 'characters/taeo', 'trader_astra': 'characters/trader',
+    'hero_astra_v4': 'characters/hero', 'hero_astra_v5': 'characters/hero', 'broken_astra': 'yard/facility', 'minjun_astra': 'characters/minjun', 'infected_astra': 'characters/infected', 'infected_astra2': 'characters/infected', 'car_astra2': 'yard/car', 'taeo_astra': 'characters/taeo', 'trader_astra': 'characters/trader',
 }
 n = 0
 for src, dst in FOLDERS.items():
