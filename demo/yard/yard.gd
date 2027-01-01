@@ -67,7 +67,7 @@ const PLANS := {
 	"edge": {"name": "숫돌 바퀴", "icon": "hatchet", "info": "기계 작업대에서 무기 날을 세울 수 있다"},
 	"filter": {"name": "정수 필터", "icon": "water_filter", "info": "기계 작업대에서 빗물통을 강화할 수 있다"},
 	"wire": {"name": "철조망 울타리", "icon": "spike_trap", "info": "철판 울타리에 철조망을 두를 수 있다"},
-	"lure": {"name": "라디오 미끼", "icon": "radio_lure", "info": "울타리 한 칸에 달면 소리를 듣고 감염체 셋 중 둘이 그 칸으로 몰린다. 거기에 함정과 경비를 모으자"},
+	"lure": {"name": "라디오 미끼", "icon": "radio_lure", "info": "정문이 아닌 울타리 한 칸에 달면 소리를 듣고 감염체 셋 중 둘이 그 칸으로 몰린다. 거기에 함정과 경비를 모으자"},
 }
 const PLAN_LUCK := {"store": 0.35, "mall": 0.5, "hardware": 0.6, "gas": 0.5, "junk": 0.8}
 ## Set up at one piece of the fence.
@@ -1946,7 +1946,7 @@ func knows(k: int) -> bool:
 
 
 func _can_set(i: int, id: String) -> bool:
-	if id == "lure" and not plans.has("lure"):
+	if id == "lure" and (not plans.has("lure") or i == 3):      # never on the gate
 		return false
 	for t in tasks:
 		if t["kind"] == "trap" and int(t["i"]) == i and t["id"] == id:
@@ -4017,6 +4017,8 @@ func _draw_menu(kind: String, i: int) -> void:
 					_order_button(v, String(TRAPS[id]["name"]), TRAPS[id]["cost"], "trap", i, id)
 					if id == "lure":
 						v.add_child(_label("감염체 셋 중 둘이 이 칸으로 몰려온다", 11, Color(0.66, 0.63, 0.57)))
+			if i == 3 and plans.has("lure"):
+				v.add_child(_label("라디오 미끼는 정문에 달 수 없다", 11, Color(0.66, 0.63, 0.57)))
 			_post_buttons(v, i, "여기 경비")
 		"tower":
 			v.add_child(_label("망루" if towers[i] else "망루 자리", 14, Color(0.98, 0.88, 0.62)))
