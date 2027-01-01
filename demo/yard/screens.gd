@@ -8,7 +8,15 @@ const PLACES := "res://art/places/"
 const GOLD := Color(0.98, 0.88, 0.62)
 const SOFT := Color(0.72, 0.69, 0.62)
 const RED := Color(1.0, 0.5, 0.4)
-const GARAGE := Vector2(310, 236)
+## The ways from the garage, along the roads painted on the map: round the broken bridge and the two
+## blocked stretches. One list per place, in map pixels.
+const WAYS := {
+	"store": [Vector2(310, 300), Vector2(310, 316), Vector2(196, 316), Vector2(181, 309), Vector2(174, 299), Vector2(178, 275), Vector2(181, 257), Vector2(160, 257), Vector2(150, 250)],
+	"hardware": [Vector2(310, 300), Vector2(310, 316), Vector2(196, 316), Vector2(181, 309), Vector2(174, 299), Vector2(178, 275), Vector2(181, 257), Vector2(188, 246), Vector2(206, 238), Vector2(218, 228), Vector2(224, 210), Vector2(227, 190), Vector2(227, 90), Vector2(185, 90), Vector2(172, 98)],
+	"mall": [Vector2(310, 300), Vector2(310, 316), Vector2(196, 316), Vector2(181, 309), Vector2(174, 299), Vector2(178, 275), Vector2(181, 257), Vector2(188, 246), Vector2(206, 238), Vector2(218, 228), Vector2(224, 210), Vector2(227, 190), Vector2(227, 172), Vector2(258, 172), Vector2(274, 163), Vector2(287, 157), Vector2(298, 153), Vector2(296, 132), Vector2(298, 109), Vector2(306, 98)],
+	"gas": [Vector2(310, 300), Vector2(310, 316), Vector2(405, 316), Vector2(419, 311), Vector2(427, 300), Vector2(428, 284), Vector2(420, 268), Vector2(410, 256), Vector2(408, 246), Vector2(415, 239), Vector2(505, 239), Vector2(514, 247), Vector2(515, 262), Vector2(530, 266)],
+	"junk": [Vector2(310, 300), Vector2(310, 316), Vector2(405, 316), Vector2(419, 311), Vector2(427, 300), Vector2(428, 284), Vector2(420, 268), Vector2(410, 256), Vector2(408, 246), Vector2(415, 239), Vector2(505, 239), Vector2(517, 228), Vector2(526, 213), Vector2(538, 209), Vector2(552, 208), Vector2(552, 190), Vector2(562, 184), Vector2(588, 184), Vector2(594, 176), Vector2(594, 147), Vector2(566, 146), Vector2(566, 114), Vector2(558, 102)],
+}
 
 var yard: Yard
 var open := false
@@ -119,6 +127,84 @@ func _picture(parent: Node, tex: Texture2D, crop: Rect2 = Rect2(), scale: float 
 
 # ------------------------------------------------------------------ the city map
 
+## Dots along a road. What lies behind the team (up to `done`, 0-1) is a full line.
+func _way(left: Vector2, way: Array, done: float, col: Color) -> void:
+	var art := Control.new()
+	art.position = left
+	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var all := _length(way)
+	art.draw.connect(func() -> void:
+		var at := 0.0
+		while at <= all:
+			var p := _along(way, at / all).round()
+			if at / all <= done:
+				art.draw_rect(Rect2(p - Vector2(2, 2), Vector2(5, 5)), Color(1.0, 0.93, 0.74, 0.85))
+			at += 2.0
+		at = 0.0
+		while at <= all:
+			var p := _along(way, at / all).round()
+			if at / all <= done:
+				art.draw_rect(Rect2(p - Vector2(1, 1), Vector2(3, 3)), col)
+				at += 2.0
+			else:
+				art.draw_rect(Rect2(p - Vector2(2, 2), Vector2(4, 4)), Color(1.0, 0.93, 0.74, 0.7))
+				art.draw_rect(Rect2(p - Vector2(1, 1), Vector2(2, 2)), col)
+				at += 7.0)
+	_root.add_child(art)
+
+
+func _length(way: Array) -> float:
+	var all := 0.0
+	for k in range(1, way.size()):
+		all += (way[k] as Vector2).distance_to(way[k - 1])
+	return all
+
+
+func _along(way: Array, part: float) -> Vector2:
+	var to_go := clampf(part, 0.0, 1.0) * _length(way)
+	for k in range(1, way.size()):
+		var step := (way[k] as Vector2).distance_to(way[k - 1])
+		if to_go <= step:
+			return (way[k - 1] as Vector2).lerp(way[k], to_go / step)
+		to_go -= step
+	return way[-1]
+
+
+## The team's faces on the road, where they should be by now: out, a while searching, and back.
+func _team_on_map(left: Vector2, t: Dictionary, faces: bool) -> void:
+	var way: Array = WAYS[t["place"]]
+	var k := clampf((yard.hour - float(t["left_at"])) / maxf(0.1, float(t["back"]) - float(t["left_at"])), 0.0, 1.0)
+	var home := k > 0.6
+	var part := minf(k / 0.4, 1.0) if not home else (1.0 - k) / 0.4
+	if not faces:
+		_way(left, way, part, Color(0.72, 0.16, 0.10))
+		return
+	var who: Array = t["who"]
+	var at := (left + _along(way, part)).round()
+	if k >= 0.4 and not home:                # there: above the place, not over its name
+		at = left + (Yard.PLACES[t["place"]]["map"] as Vector2) + Vector2(0, -20)
+	var wide := who.size() * 30.0 + 2.0
+	var art := Control.new()
+	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	art.position = Vector2(clampf(at.x - wide / 2.0, 14.0, 648.0 - wide), at.y - 42.0).round()
+	var tip := at - art.position
+	art.draw.connect(func() -> void:
+		art.draw_colored_polygon(PackedVector2Array([tip + Vector2(-6, -11), tip + Vector2(6, -11), tip]), Color(0.10, 0.08, 0.07))
+		art.draw_rect(Rect2(-1, -1, wide + 2, 34), Color(0.10, 0.08, 0.07))
+		art.draw_rect(Rect2(0, 0, wide, 32), GOLD, false, 1.0)
+		for n in who.size():
+			var box := Rect2(2 + n * 30, 2, 28, 28)
+			art.draw_rect(box, Color(0.30, 0.25, 0.20))
+			art.draw_texture_rect_region((who[n] as YardActor).portrait(), box, Rect2(34, 6, 28, 28)))
+	_root.add_child(art)
+	var word := yard._label("%s · %s 귀환" % ["가는 중" if k < 0.4 else ("뒤지는 중" if not home else "오는 중"), yard.clock_text(float(t["back"]))], 11, Color(1.0, 0.95, 0.82))
+	word.add_theme_color_override("font_outline_color", Color(0.10, 0.07, 0.05))
+	word.add_theme_constant_override("outline_size", 5)
+	_root.add_child(word)
+	word.reset_size()
+	word.position = Vector2(clampf(at.x - word.size.x / 2.0, 14.0, 648.0 - word.size.x), art.position.y - 17.0).round()
+
+
 ## A place on the map: its building standing on the clearing, and a small plate under it. Places
 ## nobody knows the way to are only a dark shape.
 func _site(id: String, pl: Dictionary, known: bool, left: Vector2) -> Button:
@@ -176,16 +262,11 @@ func city(pick: String = "") -> void:
 	_root.add_child(head)
 	var map := _picture(_root, load(PLACES + "city_map.png"))
 	map.position = left
-	for t in yard.trips:                     # teams already out there
-		var to: Vector2 = Yard.PLACES[t["place"]]["map"]
-		var k := clampf((yard.hour - float(t["left_at"])) / maxf(0.1, float(t["back"]) - float(t["left_at"])), 0.0, 1.0)
-		var line := Line2D.new()
-		line.points = PackedVector2Array([left + GARAGE, left + to])
-		line.width = 2.0
-		line.default_color = Color(0.55, 0.16, 0.10, 0.8)
-		_root.add_child(line)
-		var m := _picture(_root, load(PLACES + "marker_backpack.png"))
-		m.position = (left + GARAGE.lerp(to, 1.0 - absf(k * 2.0 - 1.0)) - Vector2(12, 12)).round()
+	var busy := false
+	for t in yard.trips:
+		busy = busy or t["place"] == _pick
+	if yard.open_places.has(_pick) and not busy:         # the way they would take
+		_way(left, WAYS[_pick], 0.0, Color(0.36, 0.20, 0.12, 0.75))
 	for id: String in Yard.PLACES:
 		var pl: Dictionary = Yard.PLACES[id]
 		var known := yard.open_places.has(id)
@@ -197,6 +278,9 @@ func city(pick: String = "") -> void:
 			var bob := mark.create_tween().set_loops()       # it bobs so the eye finds it
 			bob.tween_property(mark, "position:y", at.y - 4.0, 0.45).set_trans(Tween.TRANS_SINE)
 			bob.tween_property(mark, "position:y", at.y, 0.45).set_trans(Tween.TRANS_SINE)
+	for faces: bool in [false, true]:        # teams already out there: first the roads, then the people
+		for t in yard.trips:
+			_team_on_map(left, t, faces)
 	var pl: Dictionary = Yard.PLACES[_pick]
 	var v := _box(Vector2(660, 34), Vector2(290, 0))
 	if not yard.open_places.has(_pick):          # nobody knows the way yet
