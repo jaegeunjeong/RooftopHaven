@@ -100,6 +100,7 @@ const WORTH := {"food": 2.0, "water": 2.0, "wood": 1.0, "scrap": 1.5, "cloth": 2
 const THANKS: Array[Dictionary] = [{"food": 5, "water": 4}, {"parts": 3, "scrap": 3}, {"cloth": 4, "rope": 2}, {"scrap": 7, "wood": 4}, {"fuel": 3, "food": 3}]
 const NO_WEAPON := "망치로는 싸울 수 없다. 작업대에서 무기를 만들자. 만들면 X로 바꿔 든다."
 const NEAR := 62.0                       # how close the hero must stand to work on something
+const ROAD_END := 860.0                  # the far side of the road, where they come from
 const GATE_OUT := Vector2(420, 640)
 const NAMES := {"food": "식량", "water": "물", "wood": "목재", "scrap": "고철", "cloth": "천", "rope": "끈", "fuel": "연료", "parts": "부품", "bolts": "볼트", "fire": "화염병",
 		"tire": "바퀴", "battery": "배터리"}
@@ -574,7 +575,7 @@ func _dawn() -> void:
 		return
 	_left_dawn = true
 	for e in foes:                                 # they do not like the light
-		e.path = [Vector2(e.position.x, 760)]
+		e.path = [Vector2(e.position.x, ROAD_END + 60.0)]
 		e.speed = 60.0
 		var tw := create_tween()
 		tw.tween_property(e, "modulate:a", 0.0, 3.0)
@@ -1658,7 +1659,7 @@ func _in_garage(p: Vector2) -> bool:
 
 ## Marks the ground nobody can stand on. Again whenever a tower goes up.
 func _block(more: Rect2 = Rect2()) -> void:
-	_grid.region = Rect2i(0, 0, 96, 70)
+	_grid.region = Rect2i(0, 0, 96, 86)
 	_grid.cell_size = Vector2(CELL, CELL)
 	_grid.offset = Vector2(CELL, CELL) / 2.0
 	_grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
@@ -1673,7 +1674,7 @@ func _block(more: Rect2 = Rect2()) -> void:
 	if more.size.x > 0.0:
 		solid.append(more)
 	for x in 96:
-		for y in 70:
+		for y in 86:
 			var c := Vector2(x + 0.5, y + 0.5) * CELL
 			for q: Rect2 in solid:
 				if q.has_point(c):
@@ -1691,7 +1692,7 @@ func _open_cell(p: Vector2) -> Vector2i:
 	var best := Vector2i(35, 45)
 	var near := 1e9
 	for x in 96:
-		for y in 70:
+		for y in 86:
 			if not _grid.is_point_solid(Vector2i(x, y)):
 				var d := (Vector2(x + 0.5, y + 0.5) * CELL).distance_squared_to(p)
 				if d < near:
@@ -2268,7 +2269,7 @@ func _strays() -> void:
 	var n := mini(3, 1 + _rng.randi() % (1 + day / 3))
 	var x := _rng.randf_range(120, 840)
 	for k in n:
-		_foe(Vector2(clampf(x + k * 46.0, 30, 930), 712 + k * 12), "c" if day >= 5 and _rng.randf() < 0.3 else "")
+		_foe(Vector2(clampf(x + k * 46.0, 30, 930), ROAD_END + 12.0 + k * 12), "c" if day >= 5 and _rng.randf() < 0.3 else "")
 	if _rush:
 		_set_speed(1.0)
 	hero.asleep = false
@@ -2636,10 +2637,10 @@ func _shoot(a: YardActor, reach: float) -> void:
 	var near := reach
 	for e in foes:
 		var d := e.position.distance_to(a.position)
-		if d < near and e.position.y < 700.0:
+		if d < near and e.position.y < ROAD_END:
 			near = d
 			best = e
-	if a.prey != null and foes.has(a.prey) and a.prey.position.distance_to(a.position) < reach and a.prey.position.y < 700.0:
+	if a.prey != null and foes.has(a.prey) and a.prey.position.distance_to(a.position) < reach and a.prey.position.y < ROAD_END:
 		best = a.prey
 	if best == null:
 		return
@@ -2691,7 +2692,7 @@ func _aim() -> void:
 	if int(stock["fire"]) > 0:
 		aiming = true
 		_close_menu()
-		_go_to(478.0)
+		_go_to(666.0)
 		_say("길바닥을 누르면 던진다. 울타리에 너무 붙이면 울타리도 탄다.", 5.0)
 
 
@@ -2868,7 +2869,7 @@ func _spawn(delta: float) -> void:
 				_set_speed(1.0)
 		if hour >= at:
 			for k in horde.size():
-				_foe(Vector2(clampf(_sides[_wave] + _rng.randf_range(-230, 230), 30, 930), 712 + k * 13), horde[k])
+				_foe(Vector2(clampf(_sides[_wave] + _rng.randf_range(-230, 230), 30, 930), ROAD_END + 12.0 + k * 13), horde[k])
 			_wave += 1
 			if _rush:
 				_set_speed(1.0)
@@ -3297,9 +3298,9 @@ func _escape() -> void:
 		bubbles.clear()
 		_zoom = 1.0
 		_follow = false
-		_cam_y = 700.0
+		_cam_y = ROAD_END
 		_cam_x = 480.0
-		_car_art.position = Vector2(140, 672)
+		_car_art.position = Vector2(140, 752)      # the middle lane
 		_car_glow.reparent(_car_art)
 		_car_glow.position = Vector2(0, -136)
 		_car_art.texture = load(ART + "car/car_drive.png")
@@ -3383,12 +3384,14 @@ func _camera(delta: float) -> void:
 	if _follow:                                 # the middle of what the side panel leaves free
 		_cam_x = hero.position.x - _side.wide() / 2.0 / _zoom
 		_cam_y = hero.position.y - 40.0 + (BOTTOM - TOP) / 2.0 / _zoom
+		if not foes.is_empty() and hero.position.y > 440.0:      # look out over the road
+			_cam_y += 90.0 / _zoom
 	_cam_y += dir * 420.0 * delta / _zoom
 	var z := move_toward(_cam.zoom.x, _zoom, delta * 6.0)
 	_cam.zoom = Vector2(z, z)
 	# the world shows between the two bars
 	var lo := (270.0 - TOP) / _zoom
-	var hi := 700.0 - (270.0 - BOTTOM) / _zoom
+	var hi := ROAD_END - (270.0 - BOTTOM) / _zoom
 	_cam_y = clampf(_cam_y, lo, hi)
 	var half := 480.0 / _zoom
 	_cam_x = clampf(_cam_x + across * 420.0 * delta / _zoom, half - _side.wide() / _zoom, 960.0 - half)
@@ -3411,6 +3414,8 @@ func left_over() -> Array:
 
 ## A word over the hero when E would mend what is in front.
 func hint() -> String:
+	if ended:
+		return ""
 	if sleeper_near() and not hero.moving():
 		return "E  깨우기"
 	if _by_trader() and not hero.moving():
