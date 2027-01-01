@@ -119,6 +119,49 @@ func _picture(parent: Node, tex: Texture2D, crop: Rect2 = Rect2(), scale: float 
 
 # ------------------------------------------------------------------ the city map
 
+## A place on the map: its building standing on the clearing, and a small plate under it. Places
+## nobody knows the way to are only a dark shape.
+func _site(id: String, pl: Dictionary, known: bool, left: Vector2) -> Button:
+	var art := PLACES + "site_%s.png" % pl["icon"]
+	var words := "%s · %d시간" % [pl["name"], int(yard.trip_hours(id))] if known else "?"
+	if not ResourceLoader.exists(art):       # no picture yet: the plain plate
+		words = words.replace(" · ", "\n")
+	var b := yard._button(words, func() -> void: city(id), 12 if known else 15)
+	b.toggle_mode = true
+	b.set_pressed_no_signal(id == _pick)
+	if not known:
+		b.add_theme_color_override("font_color", Color(0.80, 0.76, 0.68))
+	_root.add_child(b)
+	if not ResourceLoader.exists(art):
+		if known:
+			b.icon = load(PLACES + "marker_%s.png" % pl["icon"])
+		b.reset_size()
+		b.position = (left + (pl["map"] as Vector2) - b.size / 2.0).round()
+		return b
+	for box: String in ["normal", "hover", "pressed", "disabled"]:      # a thin plate, not a whole button
+		var st := b.get_theme_stylebox(box).duplicate()
+		st.content_margin_top = 0.0
+		st.content_margin_bottom = 1.0
+		st.content_margin_left = 5.0
+		st.content_margin_right = 5.0
+		b.add_theme_stylebox_override(box, st)
+	b.reset_size()
+	var tex: Texture2D = load(art)
+	var pic := TextureButton.new()
+	pic.texture_normal = tex
+	pic.pressed.connect(func() -> void: city(id))
+	var foot := left + (pl["map"] as Vector2) + Vector2(0, 22)
+	pic.position = (foot - Vector2(tex.get_width() / 2.0, tex.get_height() - 4.0)).round()
+	var calm := Color.WHITE if known else Color(0.24, 0.17, 0.12, 0.88)
+	pic.modulate = calm
+	pic.mouse_entered.connect(func() -> void: pic.modulate = Color(1.18, 1.14, 1.05) if known else Color(0.38, 0.28, 0.2, 0.92))
+	pic.mouse_exited.connect(func() -> void: pic.modulate = calm)
+	_root.add_child(pic)
+	_root.move_child(pic, b.get_index())     # the plate lies over its foot
+	b.position = (foot + Vector2(-b.size.x / 2.0, 0)).round()
+	return b
+
+
 func city(pick: String = "") -> void:
 	if pick != "":
 		_pick = pick
@@ -146,20 +189,10 @@ func city(pick: String = "") -> void:
 	for id: String in Yard.PLACES:
 		var pl: Dictionary = Yard.PLACES[id]
 		var known := yard.open_places.has(id)
-		var b := yard._button("%s\n%d시간" % [pl["name"], int(yard.trip_hours(id))] if known else "  ?  ", func() -> void: city(id), 12 if known else 18)
-		if known:
-			b.icon = load(PLACES + "marker_%s.png" % pl["icon"])
-		else:
-			b.self_modulate = Color(0.55, 0.55, 0.6, 0.92)
-			b.add_theme_color_override("font_color", Color(0.72, 0.70, 0.66))
-		b.toggle_mode = true
-		b.set_pressed_no_signal(id == _pick)
-		_root.add_child(b)
-		b.reset_size()
-		b.position = (left + (pl["map"] as Vector2) - b.size / 2.0).round()
+		var b := _site(id, pl, known, left)
 		if id == yard.help or id == yard.news:           # only today
 			var mark := _picture(_root, load(PLACES + ("mark_help.png" if id == yard.help else "mark_goods.png")))
-			var at := Vector2(b.position.x + b.size.x - 16.0, b.position.y - 24.0).round()
+			var at := Vector2(b.position.x + b.size.x - 16.0, b.position.y - (62.0 if ResourceLoader.exists(PLACES + "site_%s.png" % pl["icon"]) else 24.0)).round()
 			mark.position = at
 			var bob := mark.create_tween().set_loops()       # it bobs so the eye finds it
 			bob.tween_property(mark, "position:y", at.y - 4.0, 0.45).set_trans(Tween.TRANS_SINE)
