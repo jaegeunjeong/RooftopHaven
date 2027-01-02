@@ -369,6 +369,8 @@ func city(pick: String = "") -> void:
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.text = ("■ " if _team.has(a) else "□ ") + b.text
 		v.add_child(b)
+	for a: YardActor in _team:                   # what the base does without meanwhile
+		_text(v, "%s 나가면 %s" % [yard._j(a.title, "이", "가"), Yard.ROLES[a.who]["lost"]], 11, SOFT, 272)
 	var back := yard.hour + yard.trip_hours(_pick, _team)
 	var late := back > Yard.DUSK
 	_text(v, "돌아오는 때: %s쯤%s" % [yard.clock_text(back), " (해가 진 뒤!)" if late else ""], 12, RED if late else SOFT)
@@ -495,6 +497,7 @@ func guest(who: String) -> void:
 	row.add_child(side)
 	_text(side, "%s · %s" % [f["title"], Yard.WEAPONS[f["weapon"]]["name"]], 14, GOLD)
 	_text(side, "“데려와 줘서 고마워요. 여기 있어도 될까요? %s”" % f["says"], 14, Color(0.95, 0.93, 0.88), 200)
+	_text(side, "%s: %s." % [Yard.ROLES[who]["job"], Yard.ROLES[who]["does"]], 12, Color(0.66, 0.9, 0.86), 200)
 	_text(side, "식구가 늘면 하루에 식량과 물이 1씩 더 든다. 지금 식량 %d, 물 %d." % [int(yard.stock["food"]), int(yard.stock["water"])], 12, SOFT, 200)
 	var pick := func(yes: bool) -> void:
 		close()

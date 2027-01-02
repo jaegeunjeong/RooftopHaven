@@ -37,6 +37,7 @@ var charge := false          # called out by the hero: goes any distance
 var roused := -99.0          # the hour the hero woke them
 var chore := ""              # daytime: the action to loop where they stand ("" = just looking)
 var chore_t := 0.0
+var helping: Node2D          # whom this one is looking after, or lending a hand
 var chore_face := "front"
 var fighting := false        # off duty but cornered
 var prize := {}              # infected: what it is out to smash

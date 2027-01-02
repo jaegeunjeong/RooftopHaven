@@ -98,6 +98,7 @@ func _draw_card(i: int, a: YardActor) -> void:
 	draw_texture_rect_region(yard.people[i].portrait(), Rect2(r.position + Vector2(0 if folded else 3, 2), Vector2(38, 34)), Rect2(29, 6, 38, 34), pale)
 	var gauges := [a.hp / a.max_hp, a.food, a.water, 1.0 - a.tired]
 	var bad := yard.trouble(a)
+	var job: String = Yard.ROLES[a.who]["job"] if Yard.ROLES.has(a.who) else ""
 	if folded:
 		if not bad.is_empty():
 			draw_circle(r.position + Vector2(r.size.x - 6, 7), 3.0, WARN)
@@ -108,6 +109,9 @@ func _draw_card(i: int, a: YardActor) -> void:
 	var room := r.size.x - 47.0
 	var tight := yard.people.size() > 4
 	draw_string(font, r.position + Vector2(44, 12 if tight else 15), a.title, HORIZONTAL_ALIGNMENT_LEFT, room, 13, Color(0.98, 0.88, 0.62))
+	if bad.is_empty() and job != "":
+		var from := 44.0 + font.get_string_size(a.title, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 5.0
+		draw_string(font, r.position + Vector2(from, 12 if tight else 15), job, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, SOFT)
 	if not bad.is_empty():                       # why they cannot be sent out, next to the name
 		var w := font.get_string_size(bad[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
 		var at := Vector2(r.end.x - w - 7, r.position.y + (2 if tight else 5))
