@@ -2753,6 +2753,11 @@ func _claim(a: YardActor) -> YardFacility:
 	for o in people:
 		if o != a and o != hero and a != hero and not o.down and not o.trip and not (o.guard and is_night()) and o.bed == null and o.tired > maxf(0.3, a.tired + 0.05):
 			ahead += 1
+	if a.hp < a.max_hp * 0.6:                    # the hurt go to the clinic bed, whoever else is tired
+		for x in open:
+			if x.kind == "clinic":
+				a.bed = x
+				return x
 	if open.size() <= ahead:
 		return null
 	a.bed = open[0]
@@ -2797,18 +2802,28 @@ func heal_up(a: YardActor) -> void:
 	if a.down or a.trip or not foes.is_empty():
 		_say("지금은 누울 때가 아니다.")
 		return
-	var old := a.bed
-	for x in facs:
-		if x.kind == "clinic" and x.ready_now() and (_sleeper_of(x) == null or _sleeper_of(x) == a):
+	var x := fac("clinic")
+	if x != null:
+		var o := _sleeper_of(x)
+		if o != null and o != a and o != hero and o.hp > a.hp and o.hp >= o.max_hp * 0.8:   # well enough to make room
+			get_up(o)
+			o.bed = null
+			o = null
+		if o == null:
 			a.bed = x
-	if a.bed == old and _claim(a) == null:
+	if _claim(a) == null:
 		_say("빈 침대가 없다. 짓기(B)에서 침대나 치료 침대를 놓자.", 5.0)
 		return
 	if a.guard:
 		set_guard(a, false)
 	a.healing = true
 	a.care = "rest"
-	_say("%s 나을 때까지 침대에서 쉰다." % _j(a.title, "은", "는"), 4.0)
+	_say("%s 나을 때까지 %s에서 쉰다." % [_j(a.title, "은", "는"), "치료 침대" if a.bed != null and (a.bed as YardFacility).kind == "clinic" else "침대"], 4.0)
+
+
+func _clinic_free(a: YardActor) -> bool:
+	var x := fac("clinic")
+	return x != null and (_sleeper_of(x) == null or _sleeper_of(x) == a or (_sleeper_of(x) != hero and _sleeper_of(x).hp >= a.max_hp * 0.8))
 
 
 func get_up(a: YardActor) -> void:
@@ -2839,7 +2854,7 @@ func _care_buttons(v: Container, a: YardActor) -> void:
 		b.disabled = a.bound == day or not can_pay(MEND)
 		v.add_child(b)
 		if a != hero and not a.healing:
-			v.add_child(_button("나을 때까지 눕히기", func() -> void:
+			v.add_child(_button("치료 침대에 눕히기" if _clinic_free(a) else "나을 때까지 눕히기", func() -> void:
 				heal_up(a)
 				_close_menu()))
 		if fac("clinic") == null:
@@ -4457,8 +4472,22 @@ func _draw_menu(kind: String, i: int) -> void:
 						v.add_child(_label("설계도가 없어 못 만드는 것 %d가지" % unknown, 11, Color(0.62, 0.74, 0.86)))
 				else:
 					v.add_child(_label(String(d["info"]), 11, Color(0.66, 0.63, 0.57)))
+				if x.kind == "clinic" and x.ready_now():
+					var o := _sleeper_of(x)
+					if o != null:
+						v.add_child(_label("%s 누워 있다 · 체력 %d%%" % [_j(o.title, "이", "가"), int(100.0 * o.hp / o.max_hp)] if o.asleep or o.down else "%s 오고 있다" % _j(o.title, "이", "가"), 12))
+					var hurt := people.filter(func(a: YardActor) -> bool: return a != hero and a != o and not a.trip and not a.down and a.hp < a.max_hp * 0.8)
+					hurt.sort_custom(func(a: YardActor, b: YardActor) -> bool: return a.hp < b.hp)
+					for a: YardActor in hurt:
+						var lay := _button("%s 눕히기 (체력 %d%%)" % [a.title, int(100.0 * a.hp / a.max_hp)], func() -> void:
+							heal_up(a)
+							_close_menu())
+						lay.disabled = not _clinic_free(a)
+						v.add_child(lay)
+					if hurt.is_empty() and o == null:
+						v.add_child(_label("지금은 눕힐 만큼 다친 동료가 없다", 11, Color(0.66, 0.63, 0.57)))
 				if x.kind == "clinic" or x.kind == "bed":
-					v.add_child(_button("눕기", func() -> void:
+					v.add_child(_button("내가 눕기" if x.kind == "clinic" else "눕기", func() -> void:
 						lie_down(x)
 						_close_menu()))
 				if x.kind == "stove" or x.kind == "rain":
