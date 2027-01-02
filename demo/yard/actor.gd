@@ -44,6 +44,7 @@ var prize := {}              # infected: what it is out to smash
 var bed: Node2D              # the bed they sleep in, or are on the way to
 var asleep := false          # lying in bed
 var heal_at := 0.0           # hurt in bed until this hour
+var slow := 1.0              # infected: dazzled by a searchlight
 var healing := false         # told to lie down until they are well
 var bound := 0               # the day their wounds were last dressed
 var old_post := -1           # where to go back on guard after a trip
@@ -139,7 +140,7 @@ func _process(delta: float) -> void:
 			_act = ""
 	if down:
 		path.clear()
-	var left := speed * delta
+	var left := speed * slow * delta
 	while left > 0.0 and not path.is_empty():
 		var to := path[0] - position
 		if to.length() <= left:
