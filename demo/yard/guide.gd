@@ -35,6 +35,7 @@ const MOMENTS := {
 	"raid": "놈들이 온다! 무기를 들자.\n동료도 모두 불러야 해. (X, 총공격 C)",
 	"broken": "울타리가 뚫렸어!\n안으로 들어온 놈부터 막아야 해.",
 	"mend": "울타리에 금이 갔네.\n아침에 꼭 고쳐 두자.",
+	"hurt": "다친 사람이 있네. 누르면\n상처를 감싸거나 눕힐 수 있어.",
 	"food": "먹을 게 얼마 안 남았어.\n편의점에 사람을 보내야겠다.",
 	"water": "물이 떨어져 가.\n빗물통을 더 놓거나 구해 와야 해.",
 	"wheel": "바퀴를 구했어!\n트럭에 달아 보자.",
@@ -212,6 +213,8 @@ func _moments() -> Array[String]:
 			if s.level >= 0 and s.stage() > 0:
 				out.append("mend")
 				break
+	if yard.people.any(func(a: YardActor) -> bool: return not a.trip and not a.down and a.hp < a.max_hp * 0.6):
+		out.append("hurt")
 	if int(yard.stock["food"]) <= 3:
 		out.append("food")
 	if int(yard.stock["water"]) <= 3:

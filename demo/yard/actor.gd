@@ -43,6 +43,8 @@ var prize := {}              # infected: what it is out to smash
 var bed: Node2D              # the bed they sleep in, or are on the way to
 var asleep := false          # lying in bed
 var heal_at := 0.0           # hurt in bed until this hour
+var healing := false         # told to lie down until they are well
+var bound := 0               # the day their wounds were last dressed
 var old_post := -1           # where to go back on guard after a trip
 var post := -1               # crew: the piece they were given, or 100 + tower index
 var at_slot := -1            # crew: the piece they are covering right now

@@ -123,6 +123,8 @@ const LAST_STAND: Array[Vector2] = [Vector2(0.4, 8), Vector2(1.5, 10), Vector2(2
 const ROADS := {"mall": "store", "gas": "hardware", "junk": "gas"}
 const CAR_FIX := {"scrap": 2}
 const MEND := {"cloth": 1}
+const BOUND := 18.0                      # what a bandage gives back, once a day
+const WRAP := {"cloth": 2}               # for the knee
 ## Everyone gets hungry and thirsty by the hour, more so on the road, and helps themselves at home.
 const NEED := 0.025
 const MEAL := 0.6
@@ -711,6 +713,7 @@ func _needs(hours: float) -> void:
 
 ## Only the hero can wake a sleeper: standing close, with a shout.
 func _rouse(a: YardActor) -> void:
+	a.healing = false
 	a.asleep = false
 	a.care = ""
 	a.roused = hour
@@ -852,7 +855,7 @@ func _want_care(a: YardActor) -> String:
 		return "drink"
 	if a.food < 0.42 and int(stock["food"]) > 0:
 		return "eat"
-	if a != hero and foes.is_empty() and not alarmed() and (a.tired > 0.6 or a.hp < a.max_hp * 0.5 or (is_night() and hour > a.roused + 1.5)) and _claim(a) != null:
+	if a != hero and foes.is_empty() and not alarmed() and (a.healing or a.tired > 0.6 or a.hp < a.max_hp * 0.5 or (is_night() and hour > a.roused + 1.5)) and _claim(a) != null:
 		return "rest"
 	return ""
 
@@ -921,7 +924,14 @@ func _tend(a: YardActor, delta: float) -> bool:
 	a.care_t += delta
 	if a.care == "rest":
 		a.asleep = true
-		if a != hero and a.tired < 0.15 and ((not is_night() and a.hp > a.max_hp * 0.9) or (is_night() and _bed_wanted())):
+		if a.healing and minf(a.food, a.water) < 0.2 and _want_care(a) in ["eat", "drink"]:   # up for a bite, then back
+			a.asleep = false
+			a.care = _want_care(a)
+			return true
+		if a != hero and a.tired < 0.15 and ((not is_night() and a.hp > a.max_hp * 0.9) or (is_night() and _bed_wanted() and not a.healing)):
+			if a.healing:
+				_say("%s 다 나았다." % _j(a.title, "이", "가"), 5.0)
+			a.healing = false
 			a.asleep = false
 			a.care = ""
 			a.roused = hour
@@ -1148,6 +1158,8 @@ func trouble(a: YardActor) -> Array[String]:
 		return ["무릎 %d일" % resting_days(), "무릎을 쉬게 하는 중이다. %d일째 아침부터 원정을 갈 수 있다. 정비소 일과 경비는 할 수 있다." % int(flags["resting"])]
 	if a.who == "harin" and flags.has("knee"):
 		return ["무릎 아픔", "아픈 무릎을 참고 있다. 다음 원정에서 크게 다칠 수 있다."]
+	if a.hp < a.max_hp * 0.6:
+		return ["상처", "다쳤다. 천으로 감싸거나 침대에 눕히면 낫는다."]
 	if a != hero and a.tired > 0.85:
 		return ["지침", "너무 지쳐서 원정을 갈 수 없다. 침대에서 쉬어야 한다."]
 	return []
@@ -1251,6 +1263,7 @@ func send(place: String, who: Array[YardActor]) -> bool:
 		_leave_post(a)
 		a.guard = false
 		a.trip = true
+		a.healing = false
 		a.asleep = false
 		var x := 412.0 + k * 14.0
 		a.path = _route(a.position, Vector2(x, 556))
@@ -2658,6 +2671,7 @@ func set_guard(a: YardActor, on: bool) -> void:
 	if a.down or a.trip or (a == hero and on and not _draw_weapon()):
 		return
 	a.guard = on
+	a.healing = false
 	a.asleep = false
 	a.rally = false
 	if on:
@@ -2765,6 +2779,85 @@ func _mend(a: YardActor) -> void:
 		_pay(MEND)
 		a.heal_at = maxf(15.0, hour + 3.0)
 		_say("%s의 상처를 감쌌다. %s쯤 일어날 수 있다." % [a.title, clock_text(a.heal_at)], 5.0)
+
+
+## On their feet but hurt: a bandage, once a day.
+func bandage(a: YardActor) -> void:
+	if a.down or a.trip or a.bound == day or not can_pay(MEND):
+		return
+	_pay(MEND)
+	a.bound = day
+	a.hp = minf(a.max_hp, a.hp + BOUND)
+	bubbles.append({"at": a.position + Vector2(0, -92), "text": "체력 +%d  천 -1" % int(BOUND), "left": 2.2, "loud": false})
+	_say("%s의 상처를 감쌌다." % a.title, 4.0)
+
+
+## To bed until well, in the clinic bed if it is free.
+func heal_up(a: YardActor) -> void:
+	if a.down or a.trip or not foes.is_empty():
+		_say("지금은 누울 때가 아니다.")
+		return
+	var old := a.bed
+	for x in facs:
+		if x.kind == "clinic" and x.ready_now() and (_sleeper_of(x) == null or _sleeper_of(x) == a):
+			a.bed = x
+	if a.bed == old and _claim(a) == null:
+		_say("빈 침대가 없다. 짓기(B)에서 침대나 치료 침대를 놓자.", 5.0)
+		return
+	if a.guard:
+		set_guard(a, false)
+	a.healing = true
+	a.care = "rest"
+	_say("%s 나을 때까지 침대에서 쉰다." % _j(a.title, "은", "는"), 4.0)
+
+
+func get_up(a: YardActor) -> void:
+	a.healing = false
+	a.asleep = false
+	a.care = ""
+	a.roused = hour
+
+
+## The knee: wrapped, it is well a day sooner; and it is never too late to let her rest.
+func wrap_knee() -> void:
+	if flags.has("knee"):
+		flags.erase("knee")
+		flags["swift"] = true
+		flags["resting"] = day + 2
+		_say("하린이 무릎을 쉬게 한다. %d일째 아침부터 원정을 갈 수 있다." % (day + 2), 6.0)
+	elif resting_days() > 0 and not flags.has("wrapped") and can_pay(WRAP):
+		_pay(WRAP)
+		flags["wrapped"] = true
+		flags["resting"] = int(flags["resting"]) - 1
+		_say("하린의 무릎을 단단히 감쌌다. " + ("이제 다 나았다!" if resting_days() == 0 else "%d일째 아침이면 낫는다." % int(flags["resting"])), 6.0)
+
+
+## The buttons that make someone well.
+func _care_buttons(v: Container, a: YardActor) -> void:
+	if a.hp < a.max_hp * 0.8:
+		var b := _button("상처 감싸기 (천 1) 체력 +%d" % int(BOUND) if a.bound != day else "상처는 내일 다시 감쌀 수 있다", bandage.bind(a))
+		b.disabled = a.bound == day or not can_pay(MEND)
+		v.add_child(b)
+		if a != hero and not a.healing:
+			v.add_child(_button("나을 때까지 눕히기", func() -> void:
+				heal_up(a)
+				_close_menu()))
+		if fac("clinic") == null:
+			v.add_child(_label("치료 침대를 지으면 누워서 훨씬 빨리 낫는다", 11, Color(0.66, 0.63, 0.57)))
+	if a.healing:
+		v.add_child(_button("그만 쉬고 일어나기", func() -> void:
+			get_up(a)
+			_close_menu()))
+	if a.who == "harin" and flags.has("knee"):
+		v.add_child(_button("이틀 쉬게 하기", func() -> void:
+			wrap_knee()
+			_close_menu()))
+	elif a.who == "harin" and resting_days() > 0 and not flags.has("wrapped"):
+		var w := _button("무릎 감싸기 (천 2) 하루 빨리 낫는다", func() -> void:
+			wrap_knee()
+			_close_menu())
+		w.disabled = not can_pay(WRAP)
+		v.add_child(w)
 
 
 func _crew(delta: float) -> void:
@@ -4396,6 +4489,7 @@ func _draw_menu(kind: String, i: int) -> void:
 						note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 						note.custom_minimum_size.x = 180
 						v.add_child(note)
+				_care_buttons(v, a)
 				if a == hero:
 					if gear != "":
 						v.add_child(_button(("%s 들기 (X)" % WEAPONS[gear]["name"]) if a.weapon == "hammer" else "망치 들기 (X)", swap_hands))
