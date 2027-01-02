@@ -678,6 +678,8 @@ func _next_day() -> void:
 		for id: String in l.get("gives", {}):
 			stock[id] = int(stock[id]) + int(l["gives"][id])
 		lines.append(line + (" (%s)" % _gives_text(l["gives"]) if l.has("gives") else ""))
+	if day == int(flags.get("resting", 0)):
+		lines.append("하린의 무릎이 다 나았다. 이제 하린이 가는 원정은 1시간 짧다.")
 	if day <= int(flags.get("foretold", 0)):
 		lines.append("태오가 읽은 흔적: %s." % _raid_tells())
 	lines.append_array(day_news())
@@ -1126,7 +1128,40 @@ func shape(a: YardActor) -> String:
 	if a.down:
 		return "다침"
 	var t := "지침" if a.tired > 0.6 else ("피곤함" if a.tired > 0.3 else "멀쩡함")
+	if a.who == "harin" and resting_days() > 0:
+		t = "무릎 쉬는 중"
+	elif a.who == "harin" and flags.has("knee"):
+		t += " · 무릎 아픔"
 	return t + (" · 상처" if a.hp < a.max_hp * 0.6 else "") + (" · 배고픔" if a.food < 0.25 else "") + (" · 목마름" if a.water < 0.25 else "")
+
+
+## Days until Harin's knee is well again.
+func resting_days() -> int:
+	return maxi(0, int(flags.get("resting", 0)) - day)
+
+
+## What keeps someone from being sent out, or may go wrong: a word for the card at the side, and the whole of it.
+func trouble(a: YardActor) -> Array[String]:
+	if a.down or a.trip:
+		return []
+	if a.who == "harin" and resting_days() > 0:
+		return ["무릎 %d일" % resting_days(), "무릎을 쉬게 하는 중이다. %d일째 아침부터 원정을 갈 수 있다. 정비소 일과 경비는 할 수 있다." % int(flags["resting"])]
+	if a.who == "harin" and flags.has("knee"):
+		return ["무릎 아픔", "아픈 무릎을 참고 있다. 다음 원정에서 크게 다칠 수 있다."]
+	if a != hero and a.tired > 0.85:
+		return ["지침", "너무 지쳐서 원정을 갈 수 없다. 침대에서 쉬어야 한다."]
+	return []
+
+
+## What someone has gained for good from what happened out there.
+func gift(a: YardActor) -> String:
+	if a.who == "harin" and flags.has("swift") and resting_days() == 0:
+		return "무릎이 나았다: 원정이 1시간 짧다"
+	if a.who == "minjun" and flags.has("axe"):
+		return "소방서 도끼: 공격이 25% 강하다"
+	if a.who == "seoyeon" and flags.has("pills"):
+		return "병원 약: 치료 침대에서 두 배 빨리 낫는다"
+	return ""
 
 
 func cannot_go(a: YardActor) -> String:
@@ -1134,8 +1169,8 @@ func cannot_go(a: YardActor) -> String:
 		return "누워 있음"
 	if a.away or a.trip:
 		return "나가 있음"
-	if a.who == "harin" and day < int(flags.get("resting", 0)):
-		return "무릎이 나을 때까지 쉬는 중"
+	if a.who == "harin" and resting_days() > 0:
+		return "무릎 쉬는 중, %d일째부터" % int(flags["resting"])
 	return "너무 지침" if a.tired > 0.85 else ""
 
 
@@ -4354,6 +4389,13 @@ func _draw_menu(kind: String, i: int) -> void:
 				v.add_child(_label("원정 가는 길이다", 13))
 			else:
 				v.add_child(_label("상태: " + shape(a), 12))
+				var bad := trouble(a)
+				for l: Array in [[bad[1] if not bad.is_empty() else "", Color(1.0, 0.72, 0.45)], [gift(a), Color(0.66, 0.9, 0.86)]]:
+					if l[0] != "":
+						var note := _label(screens._whole(l[0]), 11, l[1])
+						note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+						note.custom_minimum_size.x = 180
+						v.add_child(note)
 				if a == hero:
 					if gear != "":
 						v.add_child(_button(("%s 들기 (X)" % WEAPONS[gear]["name"]) if a.weapon == "hammer" else "망치 들기 (X)", swap_hands))

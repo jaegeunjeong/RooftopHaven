@@ -7,6 +7,7 @@ const WIDE := 148.0
 const THIN := 46.0
 const GAUGES: Array[Array] = [["체력", Color(0.50, 0.72, 0.38)], ["배부름", Color(0.86, 0.60, 0.28)], ["수분", Color(0.36, 0.62, 0.80)], ["기운", Color(0.82, 0.76, 0.42)]]
 const LOW := Color(0.93, 0.32, 0.24)
+const WARN := Color(1.0, 0.68, 0.38)
 const INK := Color(0.93, 0.90, 0.84)
 const SOFT := Color(0.68, 0.65, 0.58)
 
@@ -96,7 +97,10 @@ func _draw_card(i: int, a: YardActor) -> void:
 	var pale := Color(0.5, 0.5, 0.52) if a.away or a.down else Color.WHITE
 	draw_texture_rect_region(yard.people[i].portrait(), Rect2(r.position + Vector2(0 if folded else 3, 2), Vector2(38, 34)), Rect2(29, 6, 38, 34), pale)
 	var gauges := [a.hp / a.max_hp, a.food, a.water, 1.0 - a.tired]
+	var bad := yard.trouble(a)
 	if folded:
+		if not bad.is_empty():
+			draw_circle(r.position + Vector2(r.size.x - 6, 7), 3.0, WARN)
 		for g in 4:
 			_gauge(Rect2(r.position + Vector2(3, 39 + g * 6), Vector2(r.size.x - 6, 4)), gauges[g], GAUGES[g][1])
 		return
@@ -104,6 +108,11 @@ func _draw_card(i: int, a: YardActor) -> void:
 	var room := r.size.x - 47.0
 	var tight := yard.people.size() > 4
 	draw_string(font, r.position + Vector2(44, 12 if tight else 15), a.title, HORIZONTAL_ALIGNMENT_LEFT, room, 13, Color(0.98, 0.88, 0.62))
+	if not bad.is_empty():                       # why they cannot be sent out, next to the name
+		var w := font.get_string_size(bad[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
+		var at := Vector2(r.end.x - w - 7, r.position.y + (2 if tight else 5))
+		draw_rect(Rect2(at - Vector2(3, 0), Vector2(w + 6, 12)), Color(WARN, 0.22))
+		draw_string(font, at + Vector2(0, 10), bad[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 10, WARN)
 	var lines := yard.doing_lines(a)
 	for k in lines.size():
 		draw_string(font, r.position + Vector2(44, (24 if tight else 28) + k * (11 if tight else 12)), _cut(font, lines[k], room), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, LOW if a.down else (INK if k == 0 else SOFT))
